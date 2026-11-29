@@ -60,6 +60,16 @@ python /skills/weekly-skill/scripts/write_result.py \
 
 详细口径见 `resources/split_rules.md`、`resources/evidence_rules.md`、`resources/quality_rules.md` 与 `resources/field_dictionary.md`。关系类型使用 `resources/relation_vocabulary.json` 中的 Skill 内部词表，不是官方本体。
 
+
+## 定稿核对清单（必须实际执行）
+
+1. 每条断言只表达一个可判断真假的命题，条件与范围留在本条内，不要把整段摘要塞进一个字段。
+2. 每条都有最小充分证据片段，并能指回原文位置（页码、段落或单元 id）。片段必须真能支持该断言；找不到则标为证据不足，不要编造。
+3. 来源元数据（论文、作者、年份、版本、DOI 等标识符）只从输入材料填写，缺项留空并说明。
+4. 查看 `quality_report.json`：断言过宽、证据不足、关系类型错误、主体混淆、来源缺失必须保留为 flag，不得为了“通过”而删掉。
+5. `assertions.json`、`assertions.records.json`、`assertions.md` 与 `assertions.ttl` 应能被直接解析；字段名与 `resources/field_dictionary.md` 一致。
+6. 冲突、未报告、扫描件无文本层等情况已在 `status` / `limits` / `uncertainty` 中分开说明。
+
 ## 交付物
 
 写入 `/app/output/`：

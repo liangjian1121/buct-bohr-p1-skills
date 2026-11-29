@@ -214,6 +214,41 @@ def main() -> int:
     write_json(output_dir / "units.json", units_payload)
     write_markdown(output_dir / "assertions.md", case_id, source, assertions, report)
     write_ttl(output_dir / "assertions.ttl", case_id, source, assertions)
+    records = []
+    for a in assertions:
+        ev = a.get("evidence") or {}
+        conf = a.get("confidence") or {}
+        records.append({
+            "assertion_id": a.get("id") or a.get("assertion_id"),
+            "text": a.get("text") or "",
+            "subject": a.get("subject") or "",
+            "relation": a.get("relation") or "",
+            "object": a.get("object") or "",
+            "conditions": a.get("conditions") or a.get("condition") or [],
+            "scope": a.get("scope") or "",
+            "evidence_span": ev.get("span") or ev.get("text") or "",
+            "evidence_location": {
+                "file": ev.get("file") or ev.get("source_file"),
+                "page": ev.get("page"),
+                "paragraph_id": ev.get("paragraph_id") or ev.get("para_id") or ev.get("unit_id"),
+                "bbox": ev.get("bbox"),
+            },
+            "source": {
+                "title": source.get("title") or "",
+                "authors": source.get("authors") or [],
+                "year": source.get("year") or source.get("date"),
+                "doi": source.get("doi") or "",
+                "version": source.get("version") or "",
+            },
+            "confidence_level": conf.get("level") or "",
+            "confidence_rationale": conf.get("rationale") or "",
+            "flags": a.get("flags") or [],
+        })
+    write_json(output_dir / "assertions.records.json", {
+        "case_id": case_id,
+        "note": "One machine-readable record per assertion. This is not an official answer key.",
+        "records": records,
+    })
 
     sources = []
     for f in source.get("source_files") or []:
