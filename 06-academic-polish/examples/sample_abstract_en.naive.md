@@ -1,0 +1,1 @@
+The Ni catalyst enhances the CO2 conversion to about 43% at 250 °C (Fig. 2a). These results demonstrate that the Ni metal-organic framework (MOF) causes improved selectivity and prove a new mechanism. Approximately 3.0 mmol g-1 of product was obtained (Table 1). This does not agree with previous reports [12-14]. The reaction was carried out for 6 h under 1.0 MPa.

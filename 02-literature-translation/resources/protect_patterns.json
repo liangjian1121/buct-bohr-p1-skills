@@ -1,0 +1,29 @@
+{
+  "comment": "Patterns used to protect citations, math, figure/table/equation references, and numeric units so they are copied, not rewritten. These are helpers, not an official case key.",
+  "citation": [
+    "\\\\cite[tp*]?\\*?\\s*(?:\\[[^\\]]*\\])?\\s*\\{[^}]+\\}",
+    "\\[\\s*\\d+(?:\\s*[-–—,;]\\s*\\d+)*\\s*\\]",
+    "\\(\\s*[A-Z][A-Za-z\\-']+(?:\\s+(?:and|&)\\s+[A-Z][A-Za-z\\-']+)?(?:\\s+et\\s+al\\.)?,?\\s*\\d{4}[a-z]?\\s*\\)"
+  ],
+  "math": [
+    "\\$\\$[\\s\\S]+?\\$\\$",
+    "\\\\\\[[\\s\\S]+?\\\\\\]",
+    "\\\\\\([\\s\\S]+?\\\\\\)",
+    "\\\\begin\\{equation\\*?\\}[\\s\\S]+?\\\\end\\{equation\\*?\\}",
+    "\\\\begin\\{align\\*?\\}[\\s\\S]+?\\\\end\\{align\\*?\\}",
+    "(?<![\\\\$])\\$(?:\\\\.|[^$\\\\\\n])+\\$(?![\\\\$])"
+  ],
+  "fig_table_eq_ref": [
+    "(?i)\\b(?:Figures?|Figs?\\.|Tables?|Schemes?|Charts?|Equations?|Eqs?\\.)\\s*[.:]?\\s*(?:\\((?:\\s*[0-9A-Za-z]+(?:\\s*(?:[-–—,]|and)\\s*[0-9A-Za-z]+)*)\\s*\\)|[0-9A-Za-z]+(?:\\s*(?:[-–—,]|and)\\s*[0-9A-Za-z]+)*)",
+    "(?:图|表|方案|公式|方程)\\s*[.:：]?\\s*(?:（\\s*[0-9A-Za-z一二三四五六七八九十]+(?:\\s*(?:[-–—,、和与及])\\s*[0-9A-Za-z一二三四五六七八九十]+)*\\s*）|\\(\\s*[0-9A-Za-z一二三四五六七八九十]+(?:\\s*(?:[-–—,、和与及])\\s*[0-9A-Za-z一二三四五六七八九十]+)*\\s*\\)|[0-9A-Za-z一二三四五六七八九十]+(?:\\s*(?:[-–—,、和与及])\\s*[0-9A-Za-z一二三四五六七八九十]+)*)"
+  ],
+  "number_unit": [
+    "(?<![A-Za-z])[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*[×x]\\s*10\\s*\\^?\\s*[-−]?\\s*\\d+)?(?:\\s*(?:(?:μmol|µmol|mmol|mol)\\s*h(?:-1|⁻¹)|mAh(?:\\s*g(?:-1|⁻¹))?|°C|℃|K|kPa|MPa|GPa|Pa|μmol|µmol|mmol|mol|mA|μA|mV|kV|V|eV|nm|μm|µm|mm|cm|\\bkg\\b|\\bg\\b|mg|μg|µg|L|mL|μL|µL|h-1|h⁻¹|min|\\bhz\\b|kHz|MHz|GHz|wt%|mol%|vol%|ppm|ppb|bar|atm|Torr|%|\\bh\\b|\\bs\\b))?"
+  ],
+  "identifier": [
+    "(?i)\\bdoi:\\s*10\\.\\S+",
+    "(?i)\\barXiv:\\s*\\d{4}\\.\\d{4,5}(?:v\\d+)?",
+    "https?://[^\\s)>\"]+"
+  ],
+  "placeholder_format": "%%KEEP:{kind}:{id}%%"
+}

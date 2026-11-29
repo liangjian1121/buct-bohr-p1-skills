@@ -1,0 +1,9 @@
+{
+  "note": "Conservative heading patterns for English and Chinese papers. These are hints, not a complete taxonomy. Do not invent section titles that are not in the document.",
+  "patterns": [
+    "^(?:abstract|keywords?|introduction|related\\s+works?|background|materials?(?:\\s+and\\s+methods)?|methods?(?:\\s+and\\s+materials)?|experimental(?:\\s+section)?|experiments?|results?(?:\\s+and\\s+discussion)?|discussion|conclusions?|acknowledg?e?ments?|references|bibliography|appendix(?:es|ices)?|supporting\\s+information|supplementary(?:\\s+information)?)\\s*$",
+    "^(?:摘要|关键词|引言|前言|绪论|相关工作|背景|材料与方法|方法|实验|结果与讨论|结果|讨论|结论|总结|致谢|参考文献|附录)\\s*$",
+    "^\\d+(?:\\.\\d+){0,3}\\.?\\s+\\S.{0,80}$",
+    "^[IVXLCM]{1,6}\\.\\s+\\S.{0,80}$"
+  ]
+}

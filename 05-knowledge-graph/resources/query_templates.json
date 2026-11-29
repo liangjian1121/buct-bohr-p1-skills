@@ -1,0 +1,20 @@
+{
+  "note": "Default query templates executed against the built graph. Additional queries from case.json or task.md are also run. Not official answers.",
+  "templates": [
+    {
+      "id": "Q-methods-by-paper",
+      "question": "What methods does each paper use, and what evidence supports those uses?",
+      "kind": "methods_by_paper"
+    },
+    {
+      "id": "Q-cross-paper-alignment",
+      "question": "Which concepts appear in both papers, and which must not be merged?",
+      "kind": "cross_paper_alignment"
+    },
+    {
+      "id": "Q-metrics-by-paper",
+      "question": "What quantitative metrics or results does each paper report, and under what conditions?",
+      "kind": "metrics_by_paper"
+    }
+  ]
+}

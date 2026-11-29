@@ -1,0 +1,60 @@
+{
+  "note": "Skill schema for evidence-bound literature graphs. Not an official answer key.",
+  "entity_types": {
+    "paper": "A source document in the corpus. Metadata from the manifest belongs only to that source_id.",
+    "researcher": "A person named in the paper or manifest as an author or clearly identified researcher.",
+    "material": "A material or substance actually named in the text (for example a chemical, film, membrane, catalyst).",
+    "method": "A method, procedure, model, or algorithm actually named in the text.",
+    "task": "A research task or evaluation goal actually named in the text.",
+    "metric": "A metric or measured quantity actually named in the text. Values and conditions stay paper-scoped.",
+    "conclusion": "A finding or claim actually stated in the text, with its conditions.",
+    "unknown": "A span that appears in the text but whose type is not yet judged. Keep for review; do not invent a nicer type."
+  },
+  "relation_types": {
+    "uses": "The head uses or is prepared/applied with the tail, as directly stated.",
+    "compares": "The text compares the head and the tail.",
+    "outperforms": "The text states that the head is better than the tail under stated conditions.",
+    "supports": "The text states that the head supports the tail.",
+    "contradicts": "The text states that the head contradicts or is inconsistent with the tail.",
+    "reports": "The head (usually a paper, method, or material) reports the tail (usually a metric or conclusion).",
+    "authored_by": "The paper is authored by the researcher, from manifest or title-page text.",
+    "defined_as": "An abbreviation or alias is defined as the tail in the same passage.",
+    "candidate_same_as": "Cross-paper alignment hypothesis only. Not a claim that the two instances are the same sample, run, or result.",
+    "not_same_as": "Recorded decision that two mentions must not be merged."
+  },
+  "required_evidence_fields": [
+    "source_id",
+    "paragraph_id",
+    "quote"
+  ],
+  "locator_policy": "Use organizer JATS paragraph_id from the input. Do not invent PDF page numbers. Do not call a self-built page 1 the original PDF page. This package may have no PDF pagination.",
+  "stance": [
+    "self",
+    "cited",
+    "unclear"
+  ],
+  "evidence_strength": [
+    "direct",
+    "weak",
+    "cited",
+    "unclear",
+    "metadata"
+  ],
+  "instance_kinds": {
+    "identity": "Paper or person identity within a source.",
+    "concept": "A generic method, material, or task term. Cross-paper matches are candidates, not automatic merges.",
+    "instance": "A valued metric, conclusion, sample, dataset instance, model instance, or condition. Never auto-merge across papers."
+  },
+  "constraints": [
+    "Extract entities and relations only from provided text or corpus-manifest metadata.",
+    "Never invent nodes that do not appear in the input.",
+    "Every substantial node and edge needs independent source_id, paragraph_id, and a short quote, except manifest metadata which must be labelled as metadata.",
+    "Root DOI, title, and authors belong to the first paper and must not be copied onto the second paper.",
+    "Same generic method or material term does not mean both papers used the same physical sample, model instance, dataset, or experimental condition.",
+    "Do not fuse numeric results, samples, or conditions from different papers into one node or one conclusion.",
+    "Multiple file formats of the same paper are not cross-paper evidence.",
+    "Do not force every alias to merge. Record the basis for a merge and the basis for a refusal.",
+    "Do not infer values from missing figures, supplements, or underlying experimental data.",
+    "Keep unreported facts and in-source conflicts explicit."
+  ]
+}

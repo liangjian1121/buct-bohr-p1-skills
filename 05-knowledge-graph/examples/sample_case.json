@@ -1,0 +1,18 @@
+{
+  "case_id": "example-not-official",
+  "output_contract": {
+    "official_placeholder": "keep-me"
+  },
+  "materials": [
+    "corpus-manifest.json",
+    "material.json",
+    "primary-material.json",
+    "secondary-material.json"
+  ],
+  "queries": [
+    "What methods does each paper use, and what evidence supports those uses?",
+    "Which concepts appear in both papers, and which must not be merged?",
+    "What quantitative rejection results does each paper report, and under what conditions?"
+  ],
+  "note": "EXAMPLE ONLY. This is not an official contest case and must not be treated as a formal answer key."
+}

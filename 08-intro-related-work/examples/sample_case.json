@@ -1,0 +1,9 @@
+{
+  "case_id": "example-local-intro-001",
+  "language": "zh",
+  "citation_style": "author-year",
+  "audience": "academic manuscript (example only)",
+  "this_work": "sample_this_work.md",
+  "sources": ["sample_sources.md", "sample_refs.bib"],
+  "note": "LOCAL EXAMPLE FIXTURE ONLY. Not an official evaluation case. Not a real paper."
+}

@@ -1,0 +1,21 @@
+{
+  "comment": "Heading cues for section alignment. These are detectors, not a forced IMRaD template. If a paper uses a different skeleton, keep the original titles and order.",
+  "normalized_types": {
+    "title": ["title", "article title"],
+    "abstract": ["abstract", "summary", "structured abstract", "摘要", "提要"],
+    "keywords": ["keywords", "key words", "关键词", "关键字"],
+    "introduction": ["introduction", "background", "引言", "前言", "背景", "绪论"],
+    "related_work": ["related work", "related works", "literature review", "previous work", "相关工作", "文献综述"],
+    "methods": ["method", "methods", "materials and methods", "materials & methods", "experimental", "experimental section", "experimental methods", "methodology", "approach", "model", "theory", "computational methods", "方法", "实验", "实验部分", "材料与方法", "实验方法", "计算方法", "理论"],
+    "data": ["data", "dataset", "materials", "corpus", "participants", "study population", "数据", "数据集", "材料", "样本"],
+    "results": ["result", "results", "findings", "observations", "结果", "实验结果", "发现"],
+    "discussion": ["discussion", "analysis", "讨论", "分析与讨论"],
+    "conclusion": ["conclusion", "conclusions", "concluding remarks", "summary and outlook", "结论", "结语", "总结"],
+    "limitation": ["limitation", "limitations", "limitation and future work", "局限", "不足之处", "局限与展望"],
+    "references": ["references", "bibliography", "literature cited", "works cited", "参考文献", "引用文献"],
+    "acknowledgements": ["acknowledgement", "acknowledgements", "acknowledgment", "acknowledgments", "funding", "致谢", "基金"],
+    "supplementary": ["supplementary", "supplementary material", "supporting information", "appendix", "appendices", "补充材料", "附录"],
+    "conflict": ["conflict of interest", "competing interests", "利益冲突"]
+  },
+  "caption_prefixes": ["figure", "fig.", "fig ", "table", "scheme", "chart", "exhibit", "图", "表", "方案"]
+}

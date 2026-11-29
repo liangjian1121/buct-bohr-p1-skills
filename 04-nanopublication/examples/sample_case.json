@@ -1,0 +1,17 @@
+{
+  "case_id": "example-not-official",
+  "output_contract": {
+    "official_placeholder": "keep-me"
+  },
+  "materials": [
+    "sample_paper.md"
+  ],
+  "title": "Inhibition of Enzyme Y by Compound X in a Laboratory Assay",
+  "authors": [
+    "A. Example",
+    "B. Demo"
+  ],
+  "year": 2020,
+  "doi": "10.0000/example.not-official.2020",
+  "note": "EXAMPLE ONLY. This is not an official contest case and must not be treated as a formal answer key."
+}

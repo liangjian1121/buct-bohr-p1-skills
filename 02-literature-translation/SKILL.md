@@ -1,0 +1,122 @@
+---
+name: literature-translation
+description: >
+  把科研文献译成可核验的双语对照稿。强制执行术语表，按语义单元分段续译，
+  保留标题、公式、引用和图表编号，并核对数字、单位、否定与限定关系。
+  译不准的片段必须明确标注，不得含混改写或编造术语、数据或文献。
+  在需要论文翻译、术语统一、长文分段翻译、双语对照或译文核验时使用。
+---
+
+# 文献翻译
+
+本 Skill 只做一件事：把当前案例中的真实文献译成**术语稳、段落全、关系准、可核验**的双语对照结果。不要只给大意，也不要打乱原文章节和段序。
+
+安装位置：`/skills/weekly-skill`。评测时读取 `/input/case.json` 与 `/input/task.md`，在 `/app/work` 加工，最终结果写到 `/app/output`（必须包含 `result.json`）。不要提交预制答案，不要编造正式案例或分数。
+
+## 何时调用
+
+用户或案例要求翻译论文、统一术语、做长文分段翻译、输出双语对照或核验译文时，应加载本 Skill 并走下面的流程。脚本负责切分、保护不可改写片段、抽取术语候选、写出对齐骨架和核验清单；你负责填写术语译名、逐段翻译，并对照原文修正关系与数字。
+
+## 标准流程
+
+预算有限（平台约 64 次请求、900 秒）。先跑流水线拿到可编辑骨架，再按单元翻译。一开始就写入 `result.json`，随后覆盖改进。
+
+```bash
+python /skills/weekly-skill/scripts/run_pipeline.py \
+  --input-dir /input \
+  --work-dir /app/work \
+  --output-dir /app/output
+```
+
+也可分步执行：
+
+1. `scripts/prepare_workspace.py`：把 `/input` 中已有文件复制到 `/app/work`，记录 `case_id`、`output_contract` 和翻译方向。不修改 `/input`，不编造缺失文件。
+2. `scripts/extract_document.py`：从 PDF / DOCX / 文本抽取正文。扫描件、加密件、双栏、超长文会记入警告。没有文本层时，若环境提供 `pdftoppm` 与 `tesseract`（或平台 OCR 工具），可对前若干页尝试 OCR；失败则标明无法阅读，不得补造正文。
+3. `scripts/segment_units.py`：按语义边界切成稳定单元（`U001`…），区分标题、标题层级、摘要、正文、图注/表注和公式，并合并跨页未结束的句子。
+4. `scripts/protect_spans.py`：为文献引用、公式、图表/公式编号、数字和单位加上 `%%KEEP:kind:id%%` 保护标记。
+5. `scripts/extract_terms.py`：抽取重复术语和缩写定义，合并案例自带术语表。译名未给定时保持为空，不要用猜测填满。
+6. `scripts/draft_alignment.py`：写出 `alignment.json` 与 `bilingual.md` 骨架。公式单元默认复制原文。
+7. 审阅 `glossary.json`，为标题/摘要/图注中会重复出现的术语填写并锁定译名。
+8. 按单元顺序翻译。翻译时携带已锁定术语和相邻上下文，但不得把邻段内容并进本段。保护标记必须保留或在去保护后把原文片段放回。译不准处按 `resources/untranslated_markup.md` 标注。
+9. 将译文写入 JSON 后运行 `scripts/apply_translations.py --translations <file>`，再运行 `scripts/verify_translation.py`。按清单修正漏段、漏数字、术语漂移和否定丢失。
+10. 若改过对齐或结果草稿，再运行 `scripts/write_result.py`，保证 `result.json` 仍包含官方 `output_contract` 字段，且 `case_id` 只从运行时案例复制。
+
+详细口径见 `resources/translation_rules.md` 与 `resources/term_policy.md`。
+
+## 交付物
+
+写入 `/app/output/`：
+
+| 文件 | 作用 |
+|------|------|
+| `bilingual.md` | 可继续编辑的段级双语对照 |
+| `alignment.json` | 单元级对应（段号、页码、原文、译文、保护片段） |
+| `glossary.json` | 术语表；锁定条目须在全文执行 |
+| `verification.json` / `verification.md` | 数字、单位、引用、图表编号、术语和否定关系的核验清单 |
+| `result.json` | 评测主结果，见下节 |
+
+PDF 若被渲染为预览图，把真实预览放到 `/app/output` 并在 `outputs` 中登记。不要用空文件假装已渲染。
+
+## result.json 契约
+
+若 `case.json` 含 `output_contract`（或 `expected_outputs` / `required_outputs` / `outputContract`），必须保留其中全部字段，并写入 `case_id`。`case_id` 只能从运行时案例复制；找不到就留空并在 `limits` 中说明，禁止编造。公开题面可能没有该字段，不要事先编造一份官方契约。
+
+先复制官方字段，再保证至少包含：
+
+```json
+{
+  "case_id": "",
+  "status": "success | partial | failed",
+  "outputs": {},
+  "sources": [],
+  "uncertainty": [],
+  "change_records": [],
+  "manual_review": [],
+  "gaps": [],
+  "errors": [],
+  "self_check": {},
+  "limits": ""
+}
+```
+
+`status` 必须反映真实完成度：材料缺失、无法判断、运行失败要分开写清。部分结果必须说明界限。仅完成切分、尚未翻译时，应为 `partial`。
+
+## 翻译原则
+
+- **术语稳**：同一术语在标题、摘要、正文、图注和结论中使用同一译名。术语表要回填，而不是只写在提示里。化学式和已锁定的代号可保持原文。
+- **段落全**：每个源单元都要有译文或明确的未译标注。不漏段、不重复、不改号、不错位。
+- **关系准**：指代、否定、限定、因果与让步必须与原文一致。数字、单位、公式和文献编号必须能在译文中找到。
+- **可核验**：每段译文通过 `unit_id` 和页码指回原文。不确定处显式标注。
+- 实际输入文件和原论文是事实依据；不要根据错误的领域标签补造数据或“标准译名”。
+- 图表或公式如果没能解析，记下“图/公式存在但未读出”，不要编造其中的符号或数值。
+
+## 异常处理
+
+| 情况 | 处理 |
+|------|------|
+| 材料缺失、损坏、无法解析 | `status=failed` 或 `partial`，说明缺什么；能读的部分仍输出单元。尽早写 `result.json`。 |
+| 扫描件、文本层极薄 | 尝试可用的 OCR；否则按页/单元标记 `[[UNTRANSLATED: ...]]`，不编造正文。 |
+| 加密或权限受限 PDF | 不要猜测口令。记录限制，能提取的范围如实写出。 |
+| 双栏错序 | 保留警告，对照页面核对单元顺序后再翻译。 |
+| 超长论文 | 先保存已完成单元与术语表草稿，再增量续译，不要在无骨架时耗尽预算。 |
+| 公式或表格为图片 | 标注未能读出，不臆造符号。编号若能从上下文识别则保留。 |
+| 参考文献无法解析 | 能复制的编号予以保留；无法解析的条目单独标明。 |
+| 原文残缺或语言混杂 | 能确定的部分照常翻译，其余标为不确定或未译。 |
+| 术语冲突或否定作用域不清 | 写入 `manual_review`，使用 `[[CONFLICT: ...]]` 或 `[[UNCERTAIN: ...]]`，不要擅自取舍。 |
+| 超时或请求次数不够 | 保留已有译文和当前 `result.json`，在 `limits` 写明未完成单元。 |
+
+## 最小调用示例（示例数据，不是正式案例）
+
+包内 `examples/` 只说明接口，**不得当作正式测试案例或提交答案**。完整说明见 `examples/README.md`。
+
+```bash
+python /skills/weekly-skill/scripts/selfcheck_example.py
+```
+
+本地自检通过只说明示例数据符合设计，不是正式成绩。
+
+## 维护与依赖
+
+- 语言：Python 3 标准库。PDF 文本层优先使用已安装的 `pdftotext` / `pdfinfo`（poppler）。DOCX 在可用时使用 `python-docx`。OCR 仅在 `pdftoppm` 与 `tesseract` 或平台 OCR 工具存在时启用。
+- 不依赖作者个人文件或未声明的网络服务。不要为了“补全”字段而去编造 DOI、页码、实验结果或译名。
+- 资源都是 UTF-8 文本。不要向本 Skill 目录添加点文件、`.xml`、符号链接、字节码或二进制文件。

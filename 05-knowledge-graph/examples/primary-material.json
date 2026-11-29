@@ -1,0 +1,47 @@
+{
+  "source_id": "primary",
+  "doi": "10.0000/sample-primary-go-membrane",
+  "title": "Vacuum filtration of graphene oxide membranes for methylene blue rejection (SAMPLE)",
+  "authors": [
+    "Ada Sample",
+    "Chris Demo"
+  ],
+  "note": "EXAMPLE ONLY. Fictional sample text, not an official paper.",
+  "paragraphs": [
+    {
+      "paragraph_id": "p-title",
+      "section": "Title",
+      "text": "Vacuum filtration of graphene oxide membranes for methylene blue rejection (SAMPLE)"
+    },
+    {
+      "paragraph_id": "p-abs-1",
+      "section": "Abstract",
+      "text": "In this work, we prepare graphene oxide (GO) membranes by vacuum filtration and evaluate methylene blue rejection. Under dead-end filtration at 1 bar, the GO membranes reached a rejection rate of 98% for methylene blue. Salt rejection was not reported."
+    },
+    {
+      "paragraph_id": "p-intro-1",
+      "section": "Introduction",
+      "text": "Dye removal from wastewater remains a practical task. Graphene oxide (GO) has been studied as a membrane material because of its stacked sheet structure. The present study focuses on methylene blue rejection rather than salt ions."
+    },
+    {
+      "paragraph_id": "p-methods-1",
+      "section": "Methods",
+      "text": "We use vacuum filtration to assemble GO dispersions into free-standing membranes on a porous support. All filtration tests in this paper were performed at 1 bar and 25 °C with a methylene blue feed of 10 mg L-1. We did not prepare reduced graphene oxide (rGO) samples."
+    },
+    {
+      "paragraph_id": "p-results-1",
+      "section": "Results",
+      "text": "The vacuum-filtrated GO membranes showed a methylene blue rejection rate of 98% at 1 bar. Water flux was 12 L m-2 h-1 under the same condition. These values apply only to the GO membranes prepared in this work."
+    },
+    {
+      "paragraph_id": "p-disc-1",
+      "section": "Discussion",
+      "text": "The results support the use of vacuum filtration for preparing GO membranes aimed at methylene blue rejection. We do not claim that the same membranes outperform other materials for salt rejection, because salt rejection was not reported."
+    },
+    {
+      "paragraph_id": "p-conc-1",
+      "section": "Conclusions",
+      "text": "GO membranes prepared by vacuum filtration rejected 98% of methylene blue at 1 bar. Limitations include the use of a single dye, a single pressure, and the absence of salt-rejection data."
+    }
+  ]
+}

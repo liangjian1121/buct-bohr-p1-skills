@@ -1,0 +1,85 @@
+{
+  "name": "skill-local-scientific-relations",
+  "version": "1.0",
+  "note": "Skill-internal controlled vocabulary for mapping claim wording to a relation type. This is not an official ontology and must not be treated as a Nanopublication.org standard. Prefer a more specific type when cues are explicit; otherwise use reports or leave relation_uncertain=true.",
+  "relations": [
+    {
+      "id": "inhibits",
+      "label": "inhibits",
+      "cues": ["inhibit", "inhibition", "block", "suppress", "antagoniz", "抑制"],
+      "polarity": "negative_effect"
+    },
+    {
+      "id": "activates",
+      "label": "activates",
+      "cues": ["activate", "activation", "stimulate", "agoniz", "induce", "诱导", "激活"],
+      "polarity": "positive_effect"
+    },
+    {
+      "id": "increases",
+      "label": "increases",
+      "cues": ["increase", "increased", "elevate", "upregulate", "higher", "升高", "增加", "上调"],
+      "polarity": "positive_effect"
+    },
+    {
+      "id": "decreases",
+      "label": "decreases",
+      "cues": ["decrease", "decreased", "reduce", "reduced", "lower", "downregulate", "降低", "减少", "下调"],
+      "polarity": "negative_effect"
+    },
+    {
+      "id": "no_effect",
+      "label": "has no reported effect",
+      "cues": ["did not inhibit", "did not increase", "did not reduce", "no increase", "no significant", "unchanged", "retained", "无明显", "未抑制", "未降低"],
+      "polarity": "null"
+    },
+    {
+      "id": "causes",
+      "label": "causes",
+      "cues": ["cause", "causes", "caused", "lead to", "leads to", "result in", "results in", "therefore", "因而", "导致"],
+      "polarity": "causal"
+    },
+    {
+      "id": "associated_with",
+      "label": "associated with",
+      "cues": ["associat", "correlat", "related to", "linked to", "相关", "关联"],
+      "polarity": "associative"
+    },
+    {
+      "id": "suggests",
+      "label": "suggests / may",
+      "cues": ["suggest", "may", "might", "possible", "appear to", "indicate that", "提示", "可能"],
+      "polarity": "hedged"
+    },
+    {
+      "id": "measures",
+      "label": "reports a measured value",
+      "cues": ["was", "were", "measured", "residual activity", "activity was", "ic50", "n =", "n=", "测定"],
+      "polarity": "descriptive"
+    },
+    {
+      "id": "compares",
+      "label": "compares",
+      "cues": ["compared with", "compared to", "versus", "vs.", "than", "relative to", "高于", "低于"],
+      "polarity": "comparative"
+    },
+    {
+      "id": "not_reported",
+      "label": "not reported or not performed",
+      "cues": ["not reported", "not calculated", "not performed", "not examined", "not established", "was not", "were not", "未报道", "未计算", "未进行", "不能证明"],
+      "polarity": "absence"
+    },
+    {
+      "id": "describes_display",
+      "label": "describes a figure or table",
+      "cues": ["figure", "fig.", "table", "shows", "presented in", "图", "表"],
+      "polarity": "descriptive"
+    },
+    {
+      "id": "reports",
+      "label": "reports (fallback)",
+      "cues": ["report", "show", "demonstrate", "observe", "find", "表明", "显示", "报道"],
+      "polarity": "descriptive"
+    }
+  ]
+}

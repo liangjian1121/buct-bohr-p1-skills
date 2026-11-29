@@ -1,0 +1,10 @@
+{
+  "case_id": "example-not-official",
+  "output_contract": {
+    "official_placeholder": "keep-me"
+  },
+  "materials": ["sample_paper.md"],
+  "source_language": "en",
+  "target_language": "zh",
+  "note": "EXAMPLE ONLY. This is not an official contest case and must not be treated as a formal answer key."
+}

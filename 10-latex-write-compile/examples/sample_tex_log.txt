@@ -1,0 +1,30 @@
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023) (preloaded format=pdflatex)
+restricted \write18 enabled.
+LaTeX2e <2023-11-01>
+L3 programming layer <2023-10-23>
+(./sample_main.tex
+! LaTeX Error: File `booktabs.sty' not found.
+
+Type X to quit or <RETURN> to proceed,
+or enter new name. (Default extension: sty)
+
+Enter file name:
+./sample_main.tex:20: Undefined control sequence.
+l.20 \unkowncmd
+               {x}
+! Missing $ inserted.
+<inserted text>
+                $
+l.25 a_b in text
+! Environment align undefined.
+l.30 \begin{align}
+! Package natbib Error: Bibliography not compatible with author-year citations.
+
+See the natbib package documentation for explanation.
+Overfull \hbox (32.1473pt too wide) in paragraph at lines 44--48
+LaTeX Warning: Citation `fixture9999' on page 1 undefined on input line 40.
+LaTeX Warning: Reference `eq:mean-lss' on page 1 undefined on input line 18.
+LaTeX Warning: Label `eq:mean-loss' multiply defined.
+LaTeX Warning: There were undefined references.
+LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.
+)

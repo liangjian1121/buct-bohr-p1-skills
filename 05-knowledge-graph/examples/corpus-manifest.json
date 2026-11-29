@@ -1,0 +1,30 @@
+{
+  "note": "EXAMPLE ONLY. Sample manifest, not an official corpus.",
+  "papers": [
+    {
+      "source_id": "primary",
+      "role": "primary",
+      "doi": "10.0000/sample-primary-go-membrane",
+      "title": "Vacuum filtration of graphene oxide membranes for methylene blue rejection (SAMPLE)",
+      "authors": [
+        "Ada Sample",
+        "Chris Demo"
+      ],
+      "license": "CC-BY-4.0 (sample placeholder, not a real publication)",
+      "source_hash": "sha256:sample-not-a-real-hash-primary",
+      "file": "primary-material.json"
+    },
+    {
+      "source_id": "secondary",
+      "role": "secondary",
+      "doi": "10.0000/sample-secondary-rgo-membrane",
+      "title": "Pressure-assisted assembly of reduced graphene oxide membranes for NaCl rejection (SAMPLE)",
+      "authors": [
+        "Ben Example"
+      ],
+      "license": "CC-BY-4.0 (sample placeholder, not a real publication)",
+      "source_hash": "sha256:sample-not-a-real-hash-secondary",
+      "file": "secondary-material.json"
+    }
+  ]
+}

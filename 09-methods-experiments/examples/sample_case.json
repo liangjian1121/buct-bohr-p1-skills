@@ -1,0 +1,11 @@
+{
+  "case_id": "example-local-methods-001",
+  "output_contract": {
+    "official_field": null,
+    "methods_chapter": ""
+  },
+  "title": "EXAMPLE ONLY — not an official evaluation case",
+  "language": "zh",
+  "audience": "期刊论文的方法与实验章节读者，需能按文复现",
+  "note": "This file is a local interface example shipped with the Skill. It is not an official platform case and not a prepared submission answer."
+}

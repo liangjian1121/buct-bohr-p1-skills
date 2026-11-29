@@ -1,0 +1,14 @@
+{
+  "terms": [
+    {
+      "preferred": "metal-organic framework",
+      "variants": ["metal organic framework", "metal–organic framework", "Metal Organic Framework"],
+      "note": "示例术语，仅用于包内自检，不是正式案例术语表。"
+    },
+    {
+      "preferred": "金属有机框架",
+      "variants": ["金属-有机框架", "金属－有机框架"],
+      "note": "示例术语。"
+    }
+  ]
+}

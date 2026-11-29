@@ -1,0 +1,9 @@
+# EXAMPLE ONLY. Not an official evaluation case. Fictional toy log.
+[start] experiment=toy-textclf-demo seed=42 device=cpu
+[start] using lr=0.0005 (cli override of config learning_rate)
+[data] dataset=ToyReviews-v0.3 n_samples=2000 split=0.7/0.15/0.15 method=stratified
+[model] vocab_size=8000 ngram=1-2 batch_size=32
+[train] Epoch 1/10 accuracy=0.61 macro_f1=0.58
+[train] Epoch 7/10 accuracy=0.81 macro_f1=0.79
+[train] early stopped at epoch 7 (patience=3)
+[cmd] python train.py --config sample_config.yaml --lr 0.0005 --seed 42

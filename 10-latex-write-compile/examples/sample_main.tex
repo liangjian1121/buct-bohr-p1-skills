@@ -1,0 +1,50 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{graphicx}
+\usepackage{booktabs}
+% EXAMPLE FIXTURE: the align environment is used below without amsmath on
+% purpose, so the Skill can demonstrate a conservative package fix.
+\usepackage[numbers]{natbib}
+
+\title{Example-Only Note on a Toy Loss Average}
+\author{Local Fixture Author (not a real submission)}
+\date{2024-01-01}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This example fixture is not an official evaluation case and not a real paper.
+It exists only to demonstrate the Skill interface. The mean loss is defined in
+Equation~\ref{eq:mean-loss} and the toy counts appear in Table~\ref{tab:toy-n}.
+\end{abstract}
+
+\section{Definition}
+The toy mean loss is
+\begin{align}
+\bar{L} = \frac{1}{N}\sum_{i=1}^{N} \ell(x_i).
+\label{eq:mean-loss}
+\end{align}
+Table~\ref{tab:toy-n} lists the fixture counts. See also
+Fixture~\cite{fixture2020} and the follow-up~\cite{fixture2023}.
+
+\begin{table}[htbp]
+\centering
+\caption{Toy fixture counts (example only, not experimental data).}
+\label{tab:toy-n}
+\begin{tabular}{lcc}
+\toprule
+Split & $N$ & Toy value \\
+\midrule
+Train & 3 & 0.42 \\
+Dev & 5 & 0.31 \\
+Test & 10 & 0.28 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limit}
+This source is intentionally short and fictional.
+
+\bibliographystyle{plainnat}
+\bibliography{sample_refs}
+\end{document}

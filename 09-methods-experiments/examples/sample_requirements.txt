@@ -1,0 +1,3 @@
+# EXAMPLE ONLY. Not an official evaluation case.
+scikit-learn==1.4.2
+numpy==1.26.4

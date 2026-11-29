@@ -1,0 +1,40 @@
+# EXAMPLE ONLY. Not an official evaluation case. Fictional toy experiment.
+experiment_name: toy-textclf-demo
+seed: 42
+dataset:
+  name: ToyReviews-v0.3
+  version: "0.3"
+  path: data/toy_reviews_v0.3
+  n_samples: 2000
+  split:
+    train: 0.7
+    val: 0.15
+    test: 0.15
+    method: stratified
+    split_seed: 42
+model:
+  name: LinearBagOfWords
+  vocab_size: 8000
+  ngram: "1-2"
+training:
+  optimizer: Adam
+  learning_rate: 0.001
+  batch_size: 32
+  epochs: 10
+  weight_decay: 0.0001
+  early_stopping_patience: 3
+hardware:
+  device: cpu
+software:
+  python: "3.11"
+evaluation:
+  metrics:
+    - accuracy
+    - macro_f1
+  runs: 3
+baselines:
+  - name: MajorityClass
+    version: "local-1.0"
+  - name: TFIDF-SVM
+    version: "local-1.2"
+    C: 1.0

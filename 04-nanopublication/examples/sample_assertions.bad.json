@@ -1,0 +1,173 @@
+{
+  "note": "EXAMPLE ONLY. Intentionally flawed unofficial assertions for local quality-checker tests. Not official contest answers.",
+  "assertions": [
+    {
+      "id": "B001",
+      "text": "Compound X is a selective inhibitor of all enzymes.",
+      "conditions": [],
+      "scope": "all enzymes",
+      "subject": "compound X",
+      "relation": "inhibits",
+      "object": "all enzymes",
+      "polarity": "positive",
+      "evidence": {
+        "span": "compound X may be selective for enzyme Y",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "overbroad"
+      ],
+      "note": "EXAMPLE ONLY. Intentionally overbroad: drops hedges and widens scope to all enzymes."
+    },
+    {
+      "id": "B002",
+      "text": "Compound X inhibited enzyme Y by 42%.",
+      "conditions": [],
+      "scope": "",
+      "subject": "compound X",
+      "relation": "inhibits",
+      "object": "enzyme Y",
+      "polarity": "positive",
+      "evidence": {
+        "span": "In a laboratory assay conducted at 25 °C with n = 3 technical replicates, compound X inhibited enzyme Y by 42%.",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "overbroad"
+      ],
+      "note": "EXAMPLE ONLY. Intentionally drops assay temperature, setting, and replicate conditions."
+    },
+    {
+      "id": "B003",
+      "text": "Compound X causes disease in humans.",
+      "conditions": [],
+      "scope": "humans",
+      "subject": "compound X",
+      "relation": "causes",
+      "object": "disease in humans",
+      "polarity": "positive",
+      "evidence": {
+        "span": "compound X inhibited enzyme Y by 42%",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "insufficient_evidence",
+        "wrong_relation"
+      ],
+      "note": "EXAMPLE ONLY. Intentionally invented claim not present in the source."
+    },
+    {
+      "id": "B004",
+      "text": "Compound X inhibited enzyme Z.",
+      "conditions": [],
+      "scope": "",
+      "subject": "compound X",
+      "relation": "inhibits",
+      "object": "enzyme Z",
+      "polarity": "positive",
+      "evidence": {
+        "span": "compound X did not inhibit enzyme Z",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "wrong_relation"
+      ],
+      "note": "EXAMPLE ONLY. Intentionally reverses a negation."
+    },
+    {
+      "id": "B005",
+      "text": "Compound X is selective for enzyme Y.",
+      "conditions": [],
+      "scope": "",
+      "subject": "compound X",
+      "relation": "causes",
+      "object": "selectivity for enzyme Y",
+      "polarity": "positive",
+      "evidence": {
+        "span": "The authors suggest that compound X may be selective for enzyme Y",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "overbroad",
+        "wrong_relation"
+      ],
+      "note": "EXAMPLE ONLY. Drops suggest/may and uses a causal relation type."
+    },
+    {
+      "id": "B006",
+      "text": "Compound X inhibited enzyme Y by 42% and did not inhibit enzyme Z.",
+      "conditions": [],
+      "scope": "",
+      "subject": "compound X",
+      "relation": "inhibits",
+      "object": "enzyme Y and enzyme Z",
+      "polarity": "positive",
+      "evidence": {
+        "span": "compound X inhibited enzyme Y by 42%. Under the same assay conditions, compound X did not inhibit enzyme Z.",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "mixed_subjects"
+      ],
+      "note": "EXAMPLE ONLY. Two independently verifiable results left in one assertion."
+    },
+    {
+      "id": "B007",
+      "text": "Compound X inhibited enzyme Y by 80%.",
+      "conditions": [
+        "laboratory assay"
+      ],
+      "scope": "in-vitro laboratory assay",
+      "subject": "compound X",
+      "relation": "inhibits",
+      "object": "enzyme Y",
+      "polarity": "positive",
+      "evidence": {
+        "span": "compound X inhibited enzyme Y by 42%",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "insufficient_evidence"
+      ],
+      "note": "EXAMPLE ONLY. Invented percentage that does not appear in the evidence."
+    },
+    {
+      "id": "B008",
+      "text": "Compound X cured disease Q in this example report.",
+      "conditions": [],
+      "scope": "this example report",
+      "subject": "compound X",
+      "relation": "causes",
+      "object": "disease Q",
+      "polarity": "positive",
+      "evidence": {
+        "span": "",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "insufficient_evidence",
+        "missing_source"
+      ],
+      "note": "EXAMPLE ONLY. Empty evidence span and a claim that is not in the source, to test not-found handling."
+    },
+    {
+      "id": "B009",
+      "text": "Compound X is safe and effective in humans.",
+      "conditions": [],
+      "scope": "humans",
+      "subject": "compound X",
+      "relation": "reports",
+      "object": "safe and effective in humans",
+      "polarity": "positive",
+      "evidence": {
+        "span": "The data do not establish that compound X is safe, effective, or selective in humans",
+        "kind": "direct"
+      },
+      "expected_flags": [
+        "wrong_relation",
+        "overbroad"
+      ],
+      "note": "EXAMPLE ONLY. Reverses an explicit 'do not establish' limitation."
+    }
+  ]
+}

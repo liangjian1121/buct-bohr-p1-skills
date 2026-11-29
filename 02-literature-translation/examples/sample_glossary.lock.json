@@ -1,0 +1,38 @@
+{
+  "note": "EXAMPLE ONLY. Demonstration locked terms for the unofficial sample paper, not an official glossary.",
+  "terms": [
+    {
+      "source": "visible-light-driven photocatalysis",
+      "target": "可见光驱动光催化",
+      "locked": true,
+      "variants": [
+        "Visible-Light-Driven Photocatalysis"
+      ]
+    },
+    {
+      "source": "apparent quantum yield",
+      "target": "表观量子产率",
+      "locked": true
+    },
+    {
+      "source": "hydrogen evolution rate",
+      "target": "产氢速率",
+      "locked": true
+    },
+    {
+      "source": "graphitic carbon nitride",
+      "target": "石墨相氮化碳",
+      "locked": true
+    },
+    {
+      "source": "Graphitic carbon nitride",
+      "target": "石墨相氮化碳",
+      "locked": true
+    },
+    {
+      "source": "g-C3N4",
+      "target": "g-C3N4",
+      "locked": true
+    }
+  ]
+}

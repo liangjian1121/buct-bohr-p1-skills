@@ -1,0 +1,103 @@
+{
+  "note": "EXAMPLE ONLY. Combined paragraph index of two independent sample papers, not an official case.",
+  "paragraphs": [
+    {
+      "source_id": "primary",
+      "paragraph_id": "p-title",
+      "section": "Title",
+      "text": "Vacuum filtration of graphene oxide membranes for methylene blue rejection (SAMPLE)",
+      "doi": "10.0000/sample-primary-go-membrane"
+    },
+    {
+      "source_id": "primary",
+      "paragraph_id": "p-abs-1",
+      "section": "Abstract",
+      "text": "In this work, we prepare graphene oxide (GO) membranes by vacuum filtration and evaluate methylene blue rejection. Under dead-end filtration at 1 bar, the GO membranes reached a rejection rate of 98% for methylene blue. Salt rejection was not reported.",
+      "doi": "10.0000/sample-primary-go-membrane"
+    },
+    {
+      "source_id": "primary",
+      "paragraph_id": "p-intro-1",
+      "section": "Introduction",
+      "text": "Dye removal from wastewater remains a practical task. Graphene oxide (GO) has been studied as a membrane material because of its stacked sheet structure. The present study focuses on methylene blue rejection rather than salt ions.",
+      "doi": "10.0000/sample-primary-go-membrane"
+    },
+    {
+      "source_id": "primary",
+      "paragraph_id": "p-methods-1",
+      "section": "Methods",
+      "text": "We use vacuum filtration to assemble GO dispersions into free-standing membranes on a porous support. All filtration tests in this paper were performed at 1 bar and 25 °C with a methylene blue feed of 10 mg L-1. We did not prepare reduced graphene oxide (rGO) samples.",
+      "doi": "10.0000/sample-primary-go-membrane"
+    },
+    {
+      "source_id": "primary",
+      "paragraph_id": "p-results-1",
+      "section": "Results",
+      "text": "The vacuum-filtrated GO membranes showed a methylene blue rejection rate of 98% at 1 bar. Water flux was 12 L m-2 h-1 under the same condition. These values apply only to the GO membranes prepared in this work.",
+      "doi": "10.0000/sample-primary-go-membrane"
+    },
+    {
+      "source_id": "primary",
+      "paragraph_id": "p-disc-1",
+      "section": "Discussion",
+      "text": "The results support the use of vacuum filtration for preparing GO membranes aimed at methylene blue rejection. We do not claim that the same membranes outperform other materials for salt rejection, because salt rejection was not reported.",
+      "doi": "10.0000/sample-primary-go-membrane"
+    },
+    {
+      "source_id": "primary",
+      "paragraph_id": "p-conc-1",
+      "section": "Conclusions",
+      "text": "GO membranes prepared by vacuum filtration rejected 98% of methylene blue at 1 bar. Limitations include the use of a single dye, a single pressure, and the absence of salt-rejection data.",
+      "doi": "10.0000/sample-primary-go-membrane"
+    },
+    {
+      "source_id": "secondary",
+      "paragraph_id": "s-title",
+      "section": "Title",
+      "text": "Pressure-assisted assembly of reduced graphene oxide membranes for NaCl rejection (SAMPLE)",
+      "doi": "10.0000/sample-secondary-rgo-membrane"
+    },
+    {
+      "source_id": "secondary",
+      "paragraph_id": "s-abs-1",
+      "section": "Abstract",
+      "text": "In this work, reduced graphene oxide (rGO) was obtained by reducing graphene oxide (GO). We assemble rGO membranes by pressure-assisted assembly and evaluate NaCl rejection. At 5 bar, the rGO membranes showed a NaCl rejection rate of 45%. Methylene blue rejection was not examined.",
+      "doi": "10.0000/sample-secondary-rgo-membrane"
+    },
+    {
+      "source_id": "secondary",
+      "paragraph_id": "s-intro-1",
+      "section": "Introduction",
+      "text": "Previous studies have used vacuum filtration to prepare GO membranes for dye rejection. Those earlier membranes and test conditions are not reused here. The present study targets NaCl salt rejection with rGO membranes.",
+      "doi": "10.0000/sample-secondary-rgo-membrane"
+    },
+    {
+      "source_id": "secondary",
+      "paragraph_id": "s-methods-1",
+      "section": "Methods",
+      "text": "We use pressure-assisted assembly, not vacuum filtration, to pack rGO sheets into membranes. All salt tests in this paper were performed at 5 bar and 25 °C with a 1000 mg L-1 NaCl feed. The rGO material used here is not the same physical sample as any GO membrane reported elsewhere.",
+      "doi": "10.0000/sample-secondary-rgo-membrane"
+    },
+    {
+      "source_id": "secondary",
+      "paragraph_id": "s-results-1",
+      "section": "Results",
+      "text": "The rGO membranes prepared by pressure-assisted assembly showed a NaCl rejection rate of 45% at 5 bar. Water flux was 3 L m-2 h-1 under the same condition. No methylene blue experiment was performed.",
+      "doi": "10.0000/sample-secondary-rgo-membrane"
+    },
+    {
+      "source_id": "secondary",
+      "paragraph_id": "s-disc-1",
+      "section": "Discussion",
+      "text": "The data support pressure-assisted assembly as a way to prepare rGO membranes for NaCl tests in this work. The 45% rejection at 5 bar must not be combined with dye-rejection numbers from other papers, because the materials, feeds, and pressures differ.",
+      "doi": "10.0000/sample-secondary-rgo-membrane"
+    },
+    {
+      "source_id": "secondary",
+      "paragraph_id": "s-conc-1",
+      "section": "Conclusions",
+      "text": "rGO membranes prepared by pressure-assisted assembly rejected 45% of NaCl at 5 bar. This paper does not report methylene blue rejection and does not claim that rGO is the same material instance as GO.",
+      "doi": "10.0000/sample-secondary-rgo-membrane"
+    }
+  ]
+}

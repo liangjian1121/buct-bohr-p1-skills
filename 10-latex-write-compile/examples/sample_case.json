@@ -1,0 +1,12 @@
+{
+  "case_id": "example-local-latex-001",
+  "language": "en",
+  "template": "article",
+  "main_tex": "sample_main.tex",
+  "required_fields": ["title", "author", "abstract"],
+  "output_contract": {
+    "official_field": null,
+    "manuscript": ""
+  },
+  "note": "LOCAL EXAMPLE FIXTURE ONLY. Not an official evaluation case. Not a real paper."
+}

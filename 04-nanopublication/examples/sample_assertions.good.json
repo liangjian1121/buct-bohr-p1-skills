@@ -1,0 +1,338 @@
+{
+  "note": "EXAMPLE ONLY. Twenty unofficial reusable sample assertions derived from sample_paper.md. Not official contest answers.",
+  "assertions": [
+    {
+      "id": "A001",
+      "text": "In a laboratory assay conducted at 25 °C with n = 3 technical replicates, compound X inhibited enzyme Y by 42%.",
+      "conditions": [
+        "laboratory assay",
+        "25 °C",
+        "n = 3 technical replicates"
+      ],
+      "scope": "in-vitro laboratory assay",
+      "subject": "compound X",
+      "relation": "inhibits",
+      "object": "enzyme Y",
+      "polarity": "positive",
+      "evidence": {
+        "span": "In a laboratory assay conducted at 25 °C with n = 3 technical replicates, compound X inhibited enzyme Y by 42%.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A002",
+      "text": "Under the same assay conditions, compound X did not inhibit enzyme Z.",
+      "conditions": [
+        "the same assay conditions"
+      ],
+      "scope": "in-vitro laboratory assay described above",
+      "subject": "compound X",
+      "relation": "no_effect",
+      "object": "enzyme Z",
+      "polarity": "negative",
+      "evidence": {
+        "span": "Under the same assay conditions, compound X did not inhibit enzyme Z.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A003",
+      "text": "The authors suggest that compound X may be selective for enzyme Y.",
+      "conditions": [],
+      "scope": "authors' suggestion only",
+      "subject": "compound X",
+      "relation": "suggests",
+      "object": "selectivity for enzyme Y",
+      "polarity": "hedged",
+      "evidence": {
+        "span": "The authors suggest that compound X may be selective for enzyme Y",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A004",
+      "text": "Selectivity in cells or animals was not reported.",
+      "conditions": [],
+      "scope": "cells or animals",
+      "subject": "selectivity in cells or animals",
+      "relation": "not_reported",
+      "object": "",
+      "polarity": "absent",
+      "evidence": {
+        "span": "selectivity in cells or animals was not reported.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A005",
+      "text": "Enzyme Y participates in the conversion of substrate S to product P in vitro.",
+      "conditions": [
+        "in vitro"
+      ],
+      "scope": "in vitro",
+      "subject": "Enzyme Y",
+      "relation": "reports",
+      "object": "conversion of substrate S to product P",
+      "polarity": "positive",
+      "evidence": {
+        "span": "Enzyme Y participates in the conversion of substrate S to product P in vitro.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A006",
+      "text": "Previous reports have associated some aryl compounds with enzyme Y inhibition.",
+      "conditions": [],
+      "scope": "previous reports; some aryl compounds",
+      "subject": "some aryl compounds",
+      "relation": "associated_with",
+      "object": "enzyme Y inhibition",
+      "polarity": "positive",
+      "evidence": {
+        "span": "Previous reports have associated some aryl compounds with enzyme Y inhibition",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A007",
+      "text": "The effect of compound X on enzyme Z has remained unclear.",
+      "conditions": [],
+      "scope": "prior knowledge as stated in the example text",
+      "subject": "the effect of compound X on enzyme Z",
+      "relation": "reports",
+      "object": "remained unclear",
+      "polarity": "uncertain",
+      "evidence": {
+        "span": "the effect of compound X on enzyme Z has remained unclear.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A008",
+      "text": "Purified enzyme Y and enzyme Z were incubated with 10 μM compound X or vehicle for 30 min at 25 °C in pH 7.4 buffer.",
+      "conditions": [
+        "10 μM compound X or vehicle",
+        "30 min",
+        "25 °C",
+        "pH 7.4 buffer"
+      ],
+      "scope": "purified enzymes, in vitro",
+      "subject": "purified enzyme Y and enzyme Z",
+      "relation": "reports",
+      "object": "incubation with 10 μM compound X or vehicle",
+      "polarity": "positive",
+      "evidence": {
+        "span": "Purified enzyme Y and enzyme Z were incubated with 10 μM compound X or vehicle for 30 min at 25 °C in pH 7.4 buffer.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A009",
+      "text": "Residual activity was measured with a colorimetric substrate.",
+      "conditions": [],
+      "scope": "this assay",
+      "subject": "residual activity",
+      "relation": "measures",
+      "object": "a colorimetric substrate",
+      "polarity": "positive",
+      "evidence": {
+        "span": "Residual activity was measured with a colorimetric substrate",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A010",
+      "text": "Each condition was tested in three technical replicates.",
+      "conditions": [
+        "three technical replicates"
+      ],
+      "scope": "this assay",
+      "subject": "each condition",
+      "relation": "reports",
+      "object": "three technical replicates",
+      "polarity": "positive",
+      "evidence": {
+        "span": "each condition was tested in three technical replicates.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A011",
+      "text": "Cellular assays and animal studies were not performed.",
+      "conditions": [],
+      "scope": "this example report",
+      "subject": "cellular assays and animal studies",
+      "relation": "not_reported",
+      "object": "",
+      "polarity": "absent",
+      "evidence": {
+        "span": "Cellular assays and animal studies were not performed.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A012",
+      "text": "After 30 min of incubation at 25 °C, the residual activity of enzyme Y was 58% of the vehicle control (n = 3).",
+      "conditions": [
+        "30 min of incubation",
+        "25 °C",
+        "n = 3"
+      ],
+      "scope": "in-vitro assay versus vehicle control",
+      "subject": "residual activity of enzyme Y",
+      "relation": "measures",
+      "object": "58% of the vehicle control",
+      "polarity": "positive",
+      "evidence": {
+        "span": "After 30 min of incubation at 25 °C, the residual activity of enzyme Y was 58% of the vehicle control (n = 3).",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A013",
+      "text": "Enzyme Z retained 97% activity under the same conditions.",
+      "conditions": [
+        "the same conditions"
+      ],
+      "scope": "in-vitro assay described in the results",
+      "subject": "Enzyme Z",
+      "relation": "no_effect",
+      "object": "97% activity",
+      "polarity": "negative",
+      "evidence": {
+        "span": "Enzyme Z retained 97% activity under the same conditions.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A014",
+      "text": "In a follow-up titration, 1 μM compound X reduced enzyme Y activity by 18%.",
+      "conditions": [
+        "follow-up titration",
+        "1 μM"
+      ],
+      "scope": "in-vitro titration",
+      "subject": "1 μM compound X",
+      "relation": "decreases",
+      "object": "enzyme Y activity",
+      "polarity": "positive",
+      "evidence": {
+        "span": "In a follow-up titration, 1 μM compound X reduced enzyme Y activity by 18%",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A015",
+      "text": "In a follow-up titration, 10 μM compound X reduced enzyme Y activity by 42%.",
+      "conditions": [
+        "follow-up titration",
+        "10 μM"
+      ],
+      "scope": "in-vitro titration",
+      "subject": "10 μM compound X",
+      "relation": "decreases",
+      "object": "enzyme Y activity",
+      "polarity": "positive",
+      "evidence": {
+        "span": "10 μM compound X reduced enzyme Y activity by 42%.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A016",
+      "text": "Figure 1 shows the dose–response curve of compound X against enzyme Y.",
+      "conditions": [],
+      "scope": "Figure 1",
+      "subject": "Figure 1",
+      "relation": "describes_display",
+      "object": "dose–response curve of compound X against enzyme Y",
+      "polarity": "positive",
+      "evidence": {
+        "span": "Figure 1 shows the dose–response curve of compound X against enzyme Y.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A017",
+      "text": "A formal IC50 was not calculated in this short report.",
+      "conditions": [],
+      "scope": "this short report",
+      "subject": "a formal IC50",
+      "relation": "not_reported",
+      "object": "",
+      "polarity": "absent",
+      "evidence": {
+        "span": "A formal IC50 was not calculated in this short report.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A018",
+      "text": "No increase in enzyme Z activity was observed at either concentration.",
+      "conditions": [
+        "either concentration in the titration"
+      ],
+      "scope": "in-vitro titration",
+      "subject": "enzyme Z activity",
+      "relation": "no_effect",
+      "object": "increase",
+      "polarity": "negative",
+      "evidence": {
+        "span": "No increase in enzyme Z activity was observed at either concentration.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A019",
+      "text": "These in-vitro results indicate that compound X can inhibit enzyme Y at 10 μM under the stated assay conditions.",
+      "conditions": [
+        "in-vitro",
+        "10 μM",
+        "the stated assay conditions"
+      ],
+      "scope": "in vitro, stated assay conditions",
+      "subject": "compound X",
+      "relation": "suggests",
+      "object": "inhibition of enzyme Y at 10 μM",
+      "polarity": "hedged",
+      "evidence": {
+        "span": "These in-vitro results indicate that compound X can inhibit enzyme Y at 10 μM under the stated assay conditions.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    },
+    {
+      "id": "A020",
+      "text": "The authors state that in-vivo confirmation is still required.",
+      "conditions": [],
+      "scope": "in vivo",
+      "subject": "the authors",
+      "relation": "reports",
+      "object": "in-vivo confirmation is still required",
+      "polarity": "positive",
+      "evidence": {
+        "span": "the authors state that in-vivo confirmation is still required.",
+        "kind": "direct"
+      },
+      "note": "EXAMPLE ONLY. Unofficial reusable sample assertion, not an official answer."
+    }
+  ]
+}

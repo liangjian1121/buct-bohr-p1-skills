@@ -1,0 +1,20 @@
+[
+  {
+    "original": "The metal organic framework and the metal-organic framework were used inconsistently in the draft.",
+    "revised": "The metal-organic framework and the metal-organic framework were used inconsistently in the draft.",
+    "change_type": "terminology",
+    "reason": "按术语表把 metal organic framework 统一为 metal-organic framework，不改动其余信息。"
+  },
+  {
+    "original": "This does not agrees with previous reports [12-14].",
+    "revised": "This does not agree with previous reports [12-14].",
+    "change_type": "grammar",
+    "reason": "主谓一致：does not 后使用动词原形 agree；否定范围、引用编号保持不变。"
+  },
+  {
+    "original": "The reaction was carry out for 6 h under 1.0 MPa.",
+    "revised": "The reaction was carried out for 6 h under 1.0 MPa.",
+    "change_type": "grammar",
+    "reason": "被动语态应为 carried out；时间 6 h 与压力 1.0 MPa 保持不变。"
+  }
+]

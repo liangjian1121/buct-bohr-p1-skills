@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Copy official case inputs into the work directory without modifying /input.
+
+Only existing files are copied. case_id and output_contract are recorded, never invented.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from common import extract_case_id, extract_contract, now_iso, unique, write_json  # noqa: E402
+
+PATH_EXT = (
+    ".md", ".txt", ".tex", ".docx", ".doc", ".pdf",
+    ".json", ".yaml", ".yml", ".csv", ".html", ".htm", ".rtf", ".ttl", ".csv",
+)
+PATH_RE = re.compile(
+    r"(?:/input/|/app/|/skills/|[A-Za-z0-9_./-]+(?:%s))" % "|".join(re.escape(e) for e in PATH_EXT)
+)
+SKIP_NAMES = {".ds_store", "thumbs.db"}
+SKIP_COPY_NAMES = {
+    "result.json", "assertions.json", "assertions.ttl", "assertions.md",
+    "quality_report.md", "quality_report.json",
+}
+
+
+def walk_strings(obj: Any, found: list[str]) -> None:
+    if isinstance(obj, str):
+        s = obj.strip()
+        if not s or len(s) > 512:
+            return
+        if s.startswith(("/input/", "/app/", "./")) or s.endswith(PATH_EXT) or ("/" in s and s.endswith(PATH_EXT)):
+            found.append(s)
+        return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(k, str) and any(
+                w in k.lower()
+                for w in ("path", "file", "paper", "pdf", "doc", "source", "artifact", "material", "attachment")
+            ):
+                if isinstance(v, str):
+                    found.append(v)
+            walk_strings(v, found)
+        return
+    if isinstance(obj, list):
+        for item in obj:
+            walk_strings(item, found)
+
+
+def extract_task_paths(text: str) -> list[str]:
+    found = []
+    for m in re.finditer(r"`([^`]{1,400})`", text or ""):
+        s = m.group(1).strip()
+        if s.endswith(PATH_EXT) or s.startswith("/input/"):
+            found.append(s)
+    for m in PATH_RE.finditer(text or ""):
+        found.append(m.group(0).strip())
+    return found
+
+
+def resolve_src(raw: str, input_dir: Path) -> Path | None:
+    raw = (raw or "").strip().strip("`\"'")
+    if not raw or raw.endswith("/"):
+        return None
+    candidates = []
+    p = Path(raw)
+    if p.is_absolute():
+        candidates.append(p)
+    candidates.append(input_dir / raw)
+    if raw.startswith("/input/"):
+        candidates.append(input_dir / raw[len("/input/"):])
+    name = Path(raw).name
+    if name:
+        candidates.append(input_dir / name)
+    for c in candidates:
+        try:
+            if c.is_file():
+                return c.resolve()
+        except OSError:
+            continue
+    return None
+
+
+def copy_file(src: Path, dest_dir: Path) -> Path | None:
+    if src.name.lower() in SKIP_NAMES:
+        return None
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / src.name
+    if dest.exists() and dest.resolve() == src.resolve():
+        return dest
+    shutil.copy2(src, dest)
+    return dest
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Copy runtime inputs into the work directory.")
+    parser.add_argument("--input-dir", default="/input")
+    parser.add_argument("--work-dir", default="/app/work")
+    args = parser.parse_args()
+
+    input_dir = Path(args.input_dir)
+    work_dir = Path(args.work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+    warnings: list[str] = []
+    errors: list[str] = []
+    copied: list[str] = []
+    missing: list[str] = []
+
+    case_path = input_dir / "case.json"
+    task_path = input_dir / "task.md"
+    case: dict[str, Any] = {}
+    if case_path.is_file():
+        copy_file(case_path, work_dir)
+        copied.append("case.json")
+        try:
+            case = json.loads(case_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"case.json is not valid JSON: {exc}")
+            case = {}
+    else:
+        errors.append("case.json is missing from the input directory")
+
+    task_text = ""
+    if task_path.is_file():
+        copy_file(task_path, work_dir)
+        copied.append("task.md")
+        task_text = task_path.read_text(encoding="utf-8", errors="replace")
+    else:
+        warnings.append("task.md is missing from the input directory")
+
+    discovered: list[str] = []
+    walk_strings(case, discovered)
+    discovered.extend(extract_task_paths(task_text))
+
+    # Copy every regular file already sitting in /input, plus any discovered paths.
+    input_files = []
+    if input_dir.is_dir():
+        for p in sorted(input_dir.rglob("*")):
+            if p.is_file() and p.name.lower() not in SKIP_NAMES and not p.name.startswith("."):
+                input_files.append(p)
+
+    seen = set()
+    materials = []
+    for src in input_files:
+        dest = copy_file(src, work_dir)
+        if dest and dest.name not in seen:
+            seen.add(dest.name)
+            copied.append(str(dest.name))
+            if dest.name.lower() not in {"case.json", "task.md"} | SKIP_COPY_NAMES:
+                materials.append(dest.name)
+
+    for raw in unique(discovered):
+        src = resolve_src(raw, input_dir)
+        if src is None:
+            # Only record missing if it looks like a file reference, not a generic word.
+            if any(raw.lower().endswith(ext) for ext in PATH_EXT) or raw.startswith("/input/"):
+                missing.append(raw)
+            continue
+        dest = copy_file(src, work_dir)
+        if dest and dest.name not in seen:
+            seen.add(dest.name)
+            copied.append(dest.name)
+            if dest.name.lower() not in {"case.json", "task.md"}:
+                materials.append(dest.name)
+
+    case_id = extract_case_id(case)
+    contract, contract_key = extract_contract(case)
+    summary = {
+        "created_at": now_iso(),
+        "input_dir": str(input_dir),
+        "work_dir": str(work_dir),
+        "case_id": case_id,
+        "case_id_missing": not bool(case_id),
+        "output_contract_present": contract is not None,
+        "output_contract_key": contract_key or None,
+        "output_contract_type": type(contract).__name__ if contract is not None else None,
+        "output_contract_keys": list(contract.keys()) if isinstance(contract, dict) else contract if isinstance(contract, list) else None,
+        "copied_files": unique(copied),
+        "material_files": unique(materials),
+        "missing_references": unique(missing),
+        "warnings": warnings,
+        "errors": errors,
+        "note": "只复制已存在的输入文件，不编造论文或断言。output_contract 与 case_id 以运行时 case.json 为准，缺失则留空，不编造。",
+    }
+    write_json(work_dir / "case_summary.json", summary)
+    print(f"wrote {work_dir / 'case_summary.json'}")
+    if not case_id:
+        print("case_id not found in case.json; do not invent one.", file=sys.stderr)
+    if contract is None:
+        print("output_contract not found in case.json; preserve any official fields if they appear later.", file=sys.stderr)
+    for w in warnings + errors:
+        print(w, file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

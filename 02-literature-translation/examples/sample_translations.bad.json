@@ -1,0 +1,65 @@
+{
+  "note": "EXAMPLE ONLY. Deliberately broken unofficial translations used to test the verifier, not an official answer key.",
+  "units": [
+    {
+      "unit_id": "U001",
+      "target": "g-C3N4纳米片的可见光驱动光催化",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U002",
+      "target": "摘要",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U003",
+      "target": "我们报道了g-C3N4纳米片用于产氢的可见光驱动光催化。表观量子产率较高。本研究并不声称创纪录的效率。",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U004",
+      "target": "引言",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U005",
+      "target": "石墨相氮化碳（g-C3N4）是一种带隙约为2.7 eV的无金属半导体[1]。已有工作考察了体相g-C3N4，但很少有报道单独厘清纳米片的作用[2]。",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U006",
+      "target": "结果与讨论",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U007",
+      "target": "在420 nm辐照下，产氢速率达到12.4 μmol h-1（Fig. 2）。Table 1将表观量子效率与两种参比催化剂进行了比较。该速率被拟合为",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U008",
+      "target": "$$ r = k C^{0.5} $$",
+      "target_status": "copied"
+    },
+    {
+      "unit_id": "U009",
+      "target": "(Eq. 1)",
+      "target_status": "copied"
+    },
+    {
+      "unit_id": "U010",
+      "target": "其中r为产氢速率，C为牺牲剂浓度。该反应在黑暗中进行。",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U011",
+      "target": "Fig. 2 420 nm辐照下g-C3N4纳米片的产氢速率。",
+      "target_status": "translated"
+    },
+    {
+      "unit_id": "U012",
+      "target": "结论",
+      "target_status": "translated"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "source_id": "secondary",
+  "doi": "10.0000/sample-secondary-rgo-membrane",
+  "title": "Pressure-assisted assembly of reduced graphene oxide membranes for NaCl rejection (SAMPLE)",
+  "authors": [
+    "Ben Example"
+  ],
+  "note": "EXAMPLE ONLY. Fictional sample text, not an official paper.",
+  "paragraphs": [
+    {
+      "paragraph_id": "s-title",
+      "section": "Title",
+      "text": "Pressure-assisted assembly of reduced graphene oxide membranes for NaCl rejection (SAMPLE)"
+    },
+    {
+      "paragraph_id": "s-abs-1",
+      "section": "Abstract",
+      "text": "In this work, reduced graphene oxide (rGO) was obtained by reducing graphene oxide (GO). We assemble rGO membranes by pressure-assisted assembly and evaluate NaCl rejection. At 5 bar, the rGO membranes showed a NaCl rejection rate of 45%. Methylene blue rejection was not examined."
+    },
+    {
+      "paragraph_id": "s-intro-1",
+      "section": "Introduction",
+      "text": "Previous studies have used vacuum filtration to prepare GO membranes for dye rejection. Those earlier membranes and test conditions are not reused here. The present study targets NaCl salt rejection with rGO membranes."
+    },
+    {
+      "paragraph_id": "s-methods-1",
+      "section": "Methods",
+      "text": "We use pressure-assisted assembly, not vacuum filtration, to pack rGO sheets into membranes. All salt tests in this paper were performed at 5 bar and 25 °C with a 1000 mg L-1 NaCl feed. The rGO material used here is not the same physical sample as any GO membrane reported elsewhere."
+    },
+    {
+      "paragraph_id": "s-results-1",
+      "section": "Results",
+      "text": "The rGO membranes prepared by pressure-assisted assembly showed a NaCl rejection rate of 45% at 5 bar. Water flux was 3 L m-2 h-1 under the same condition. No methylene blue experiment was performed."
+    },
+    {
+      "paragraph_id": "s-disc-1",
+      "section": "Discussion",
+      "text": "The data support pressure-assisted assembly as a way to prepare rGO membranes for NaCl tests in this work. The 45% rejection at 5 bar must not be combined with dye-rejection numbers from other papers, because the materials, feeds, and pressures differ."
+    },
+    {
+      "paragraph_id": "s-conc-1",
+      "section": "Conclusions",
+      "text": "rGO membranes prepared by pressure-assisted assembly rejected 45% of NaCl at 5 bar. This paper does not report methylene blue rejection and does not claim that rGO is the same material instance as GO."
+    }
+  ]
+}

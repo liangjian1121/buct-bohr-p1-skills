@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 示例 EndNote XML，不是正式案例。 -->
+<xml>
+  <records>
+    <record>
+      <key>Sun2022</key>
+      <ref-type name="Journal Article">17</ref-type>
+      <contributors>
+        <authors>
+          <author>Sun, Yi</author>
+          <author>He, Lan</author>
+        </authors>
+      </contributors>
+      <titles>
+        <title>Example EndNote export of a porous-silica support</title>
+        <secondary-title>Sample Journal of Exports</secondary-title>
+      </titles>
+      <dates>
+        <year>2022</year>
+      </dates>
+      <volume>4</volume>
+      <number>2</number>
+      <pages>10-18</pages>
+      <electronic-resource-num>10.1234/sje.2022.10</electronic-resource-num>
+    </record>
+  </records>
+</xml>

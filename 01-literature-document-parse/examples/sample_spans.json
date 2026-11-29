@@ -1,0 +1,42 @@
+{
+  "note": "Unofficial two-column span fixture for layout-only self-check. Not an official case. Coordinates use top-left origin on a 612x792 page.",
+  "pages": [
+    {
+      "page": 1,
+      "page_width": 612,
+      "page_height": 792,
+      "y_origin": "top",
+      "spans": [
+        {"text": "Running Header", "x0": 200, "y0": 20, "x1": 400, "y1": 32, "size": 9, "readable": true},
+        {"text": "Title Here", "x0": 180, "y0": 70, "x1": 430, "y1": 90, "size": 18, "readable": true},
+        {"text": "1. Introduction", "x0": 50, "y0": 160, "x1": 200, "y1": 174, "size": 12, "readable": true},
+        {"text": "LEFT-FIXTURE lives in the left column.", "x0": 50, "y0": 180, "x1": 250, "y1": 194, "size": 10, "readable": true},
+        {"text": "2. Methods", "x0": 50, "y0": 220, "x1": 160, "y1": 234, "size": 12, "readable": true},
+        {"text": "Left methods mention n = 3.", "x0": 50, "y0": 240, "x1": 230, "y1": 254, "size": 10, "readable": true},
+        {"text": "3. Results", "x0": 330, "y0": 160, "x1": 430, "y1": 174, "size": 12, "readable": true},
+        {"text": "RIGHT-FIXTURE lives in the right column.", "x0": 330, "y0": 180, "x1": 540, "y1": 194, "size": 10, "readable": true},
+        {"text": "4. Conclusion", "x0": 330, "y0": 220, "x1": 450, "y1": 234, "size": 12, "readable": true},
+        {"text": "Do not mix these columns.", "x0": 330, "y0": 240, "x1": 520, "y1": 254, "size": 10, "readable": true},
+        {"text": "Page X", "x0": 280, "y0": 760, "x1": 330, "y1": 774, "size": 9, "readable": true}
+      ],
+      "image_regions": [],
+      "unreadable": []
+    },
+    {
+      "page": 2,
+      "page_width": 612,
+      "page_height": 792,
+      "y_origin": "top",
+      "spans": [
+        {"text": "Running Header", "x0": 200, "y0": 20, "x1": 400, "y1": 32, "size": 9, "readable": true},
+        {"text": "5. Discussion", "x0": 50, "y0": 80, "x1": 180, "y1": 94, "size": 12, "readable": true},
+        {"text": "Discussion stays left.", "x0": 50, "y0": 110, "x1": 220, "y1": 124, "size": 10, "readable": true},
+        {"text": "References", "x0": 330, "y0": 80, "x1": 430, "y1": 94, "size": 12, "readable": true},
+        {"text": "[1] A fixture citation.", "x0": 330, "y0": 110, "x1": 500, "y1": 124, "size": 10, "readable": true},
+        {"text": "Page X", "x0": 280, "y0": 760, "x1": 330, "y1": 774, "size": 9, "readable": true}
+      ],
+      "image_regions": [],
+      "unreadable": []
+    }
+  ]
+}

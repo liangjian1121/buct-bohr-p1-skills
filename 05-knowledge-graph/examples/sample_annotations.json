@@ -1,0 +1,63 @@
+{
+  "note": "EXAMPLE ONLY. Optional human/agent annotations for the sample papers. Not an official answer key.",
+  "entities": [
+    {
+      "mention": "methylene blue rejection",
+      "type": "task",
+      "source_id": "primary",
+      "paragraph_id": "p-abs-1",
+      "quote": "evaluate methylene blue rejection",
+      "stance": "self"
+    },
+    {
+      "mention": "NaCl rejection",
+      "type": "task",
+      "source_id": "secondary",
+      "paragraph_id": "s-abs-1",
+      "quote": "evaluate NaCl rejection",
+      "stance": "self"
+    },
+    {
+      "mention": "vacuum filtration",
+      "type": "method",
+      "source_id": "secondary",
+      "paragraph_id": "s-intro-1",
+      "quote": "Previous studies have used vacuum filtration to prepare GO membranes",
+      "stance": "cited"
+    }
+  ],
+  "relations": [
+    {
+      "head": "vacuum filtration",
+      "relation": "uses",
+      "tail": "graphene oxide",
+      "source_id": "primary",
+      "paragraph_id": "p-methods-1",
+      "quote": "We use vacuum filtration to assemble GO dispersions into free-standing membranes",
+      "condition": "1 bar, 25 °C, methylene blue 10 mg L-1",
+      "evidence_strength": "direct",
+      "stance": "self"
+    },
+    {
+      "head": "pressure-assisted assembly",
+      "relation": "uses",
+      "tail": "reduced graphene oxide",
+      "source_id": "secondary",
+      "paragraph_id": "s-methods-1",
+      "quote": "We use pressure-assisted assembly, not vacuum filtration, to pack rGO sheets into membranes",
+      "condition": "5 bar, 25 °C, NaCl 1000 mg L-1",
+      "evidence_strength": "direct",
+      "stance": "self"
+    },
+    {
+      "head": "GO membranes",
+      "relation": "supports",
+      "tail": "vacuum filtration",
+      "source_id": "primary",
+      "paragraph_id": "p-disc-1",
+      "quote": "The results support the use of vacuum filtration for preparing GO membranes aimed at methylene blue rejection",
+      "evidence_strength": "direct",
+      "stance": "self"
+    }
+  ]
+}

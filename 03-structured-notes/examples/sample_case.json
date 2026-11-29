@@ -1,0 +1,12 @@
+{
+  "case_id": "example-not-official",
+  "output_contract": {
+    "official_placeholder": "keep-me"
+  },
+  "materials": ["sample_paper.md"],
+  "questions": [
+    "After 200 cycles, what reversible capacity did cells with 0.05 M XYZ-17 deliver?",
+    "Does the paper report pouch-cell results for XYZ-17?"
+  ],
+  "note": "EXAMPLE ONLY. This is not an official contest case and must not be treated as a formal answer key."
+}

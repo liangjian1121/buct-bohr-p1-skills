@@ -1,0 +1,12 @@
+{
+  "case_id": "example-not-official",
+  "output_contract": {
+    "official_placeholder": "keep-me"
+  },
+  "materials": ["sample_two_column.pdf"],
+  "questions": [
+    "What accuracy did the right column report on the held-out layout fixture?",
+    "Does the paper report a pouch-cell cycling result for XYZ-17?"
+  ],
+  "note": "EXAMPLE ONLY. This is not an official contest case and must not be treated as a formal answer key. The PDF is generated at self-check time by scripts/make_sample_pdf.py and is not stored as a binary Skill resource."
+}
