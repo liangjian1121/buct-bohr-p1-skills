@@ -24,6 +24,14 @@ NUMBERED = re.compile(
 )
 CN_ENUM = re.compile(r"^[一二三四五六七八九十]、\s*\S+")
 ALLCAPS = re.compile(r"^[A-Z][A-Z0-9 :,-]{3,72}$")
+MD_HEADING = re.compile(r"^(#{1,6})\s+(\S.*)$")
+STEP_LIKE = re.compile(
+    r"(?i)\b(?:was|were|is|are|been|added|mixed|stirred|heated|measured|collected|purchased|used|performed|obtained|calculated|shown|found|delivered)\b|"
+    r"(?:加入|搅拌|加热|测定|购买|采用|得到|测得)"
+)
+UNIT_IN_STEP = re.compile(
+    r"(?i)\d+\s*(?:mg|mL|ml|g|kg|°C|K|h|min|s|M|mM|wt%|rpm)"
+)
 
 
 def load_patterns() -> dict[str, Any]:
@@ -39,6 +47,14 @@ def build_type_map(patterns: dict[str, Any]) -> list[tuple[str, str]]:
             items.append((name.lower(), typ))
     items.sort(key=lambda x: len(x[0]), reverse=True)
     return items
+
+
+def heading_display(line: str) -> tuple[str, bool]:
+    s = normalize_space(line)
+    m = MD_HEADING.match(s)
+    if m:
+        return m.group(2).strip(), True
+    return s, False
 
 
 def strip_numbering(title: str) -> str:
@@ -73,9 +89,12 @@ def is_caption(line: str, prefixes: list[str]) -> bool:
 
 
 def is_heading(line: str, prefixes: list[str], type_map: list[tuple[str, str]], in_references: bool) -> bool:
-    s = normalize_space(line)
+    raw, is_md = heading_display(line)
+    s = raw
     if not s or len(s) > 90:
         return False
+    if is_md:
+        return not is_caption(s, prefixes)
     if s.endswith(".") and not s.isupper() and normalize_type(s, type_map) == "other":
         # Ordinary sentence.
         if not NUMBERED.match(s) and not CN_ENUM.match(s):
@@ -84,16 +103,17 @@ def is_heading(line: str, prefixes: list[str], type_map: list[tuple[str, str]], 
         return False
     if re.match(r"^https?://", s, re.I):
         return False
-    if in_references and normalize_type(s, type_map) not in {"acknowledgements", "supplementary", "conflict"}:
+    typ = normalize_type(s, type_map)
+    if in_references and typ not in {"acknowledgements", "supplementary", "conflict"}:
         # Bibliography entries often start with "1. Author".
         return False
-    typ = normalize_type(s, type_map)
     if typ != "other":
         return True
     if NUMBERED.match(s) or CN_ENUM.match(s):
-        # Avoid treating "1. 2 mg of sample was added" as a heading: heading-like if short and few verbs.
-        if len(s) <= 80 and s.count(",") <= 2:
+        # Avoid treating "1. 2 mg of sample was added" as a heading.
+        if len(s) <= 70 and s.count(",") <= 1 and not STEP_LIKE.search(s) and not UNIT_IN_STEP.search(s):
             return True
+        return False
     if ALLCAPS.match(s) and 4 <= len(s) <= 60:
         return True
     return False
@@ -129,9 +149,12 @@ def segment(document: dict[str, Any], patterns: dict[str, Any]) -> dict[str, Any
     in_references = False
     # Front matter: text before the first heading becomes title/front-matter, not a generic abstract.
     for idx, row in enumerate(rows):
+        display, _is_md = heading_display(row["text"])
         if is_heading(row["text"], prefixes, type_map, in_references):
-            typ = normalize_type(row["text"], type_map)
-            headings.append({"index": idx, "title": row["text"], "normalized_type": typ, **row})
+            typ = normalize_type(display, type_map)
+            heading_row = dict(row)
+            heading_row["text"] = display
+            headings.append({"index": idx, "title": display, "normalized_type": typ, **heading_row})
             in_references = typ == "references" or in_references
     sections: list[dict[str, Any]] = []
     if not headings:

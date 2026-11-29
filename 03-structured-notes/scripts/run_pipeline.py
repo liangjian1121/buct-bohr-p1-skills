@@ -23,6 +23,8 @@ STAGES = (
     ("extract", "extract_document.py"),
     ("segment", "segment_sections.py"),
     ("notes", "build_notes.py"),
+    ("index", "index_notes.py"),
+    ("verify", "verify_notes.py"),
 )
 
 
@@ -50,6 +52,8 @@ def collect_outputs(output_dir: Path) -> dict[str, str]:
         "knowledge_points.json",
         "qa.json",
         "gaps.json",
+        "conditions.json",
+        "verification.json",
         "result.json",
     )
     out = {}
@@ -102,18 +106,21 @@ def make_draft(work_dir: Path, output_dir: Path, stage_logs: list[dict[str, Any]
         if f.get("confidence") in {"inferred", "conflict", "uncertain"}:
             manual.append({"item": f.get("field"), "reason": f.get("note") or "needs human confirmation"})
 
+    verification = load_json(output_dir / "verification.json", optional=True) or load_json(work_dir / "verification.json", optional=True) or {}
     self_check = {
         "notes_present": (output_dir / "notes.md").is_file(),
         "paper_card_present": (output_dir / "paper_card.json").is_file(),
         "heading_found": bool((load_json(work_dir / "sections.json", optional=True) or {}).get("heading_found")),
         "question_count": len(qa),
         "gap_count": len(gaps),
+        "condition_count": len(card.get("conditions") or built.get("conditions") or []),
         "core_fields_missing": [
             f.get("field")
             for f in (card.get("fields") or [])
             if f.get("field") in {"research_question", "data", "methods", "main_findings", "limitations", "conclusions"}
             and f.get("confidence") == "missing"
         ],
+        "verification": verification,
     }
 
     sources = built.get("sources") or []
@@ -197,6 +204,16 @@ def main() -> int:
     write_result(case_path, output_dir, make_draft(work_dir, output_dir, stage_logs, errors))
 
     stage_logs.append(run_stage("build_notes.py", [
+        "--work-dir", str(work_dir),
+        "--output-dir", str(output_dir),
+    ]))
+    write_result(case_path, output_dir, make_draft(work_dir, output_dir, stage_logs, errors))
+    stage_logs.append(run_stage("index_notes.py", [
+        "--work-dir", str(work_dir),
+        "--output-dir", str(output_dir),
+    ]))
+    write_result(case_path, output_dir, make_draft(work_dir, output_dir, stage_logs, errors))
+    stage_logs.append(run_stage("verify_notes.py", [
         "--work-dir", str(work_dir),
         "--output-dir", str(output_dir),
     ]))

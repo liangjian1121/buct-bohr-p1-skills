@@ -104,6 +104,36 @@ def check_pipeline() -> None:
         if not blocks or not all(b.get("source", {}).get("page") and b.get("bbox") for b in blocks):
             fail("blocks lack page/bbox provenance")
 
+        structure = load_json(output_dir / "structure.json")
+        cov = structure.get("coverage") or {}
+        for key in ("title", "authors", "affiliations", "abstract", "section_hierarchy",
+                    "figures_and_captions", "tables", "formula_numbers", "references",
+                    "headers_footers", "footnotes"):
+            if not str(cov.get(key) or "").startswith("present"):
+                fail(f"example structure coverage missing {key}: {cov}")
+        meta = structure.get("metadata") or {}
+        if "Two-Column Layout Test Paper" not in ((meta.get("title") or {}).get("text") or ""):
+            fail(f"title not catalogued: {meta.get('title')}")
+        author_text = " ".join(a.get("text") or "" for a in meta.get("authors") or [])
+        if "Alice Example" not in author_text:
+            fail(f"authors not catalogued: {meta.get('authors')}")
+        caps = [c.get("text") or "" for c in structure.get("captions") or []]
+        if not any("Figure 1" in c for c in caps):
+            fail(f"figure caption missing: {caps}")
+        if not any("Table 1" in c for c in caps):
+            fail(f"table caption missing: {caps}")
+        if not (structure.get("tables") or []):
+            fail("structured table catalog is empty")
+        formulas = structure.get("formulas") or []
+        if not any("(1)" in (f.get("text") or "") or f.get("formula_number") == "1" for f in formulas):
+            fail(f"numbered formula (1) not catalogued: {formulas}")
+        if not (structure.get("footnotes") or []):
+            fail("footnote not catalogued")
+        if not (structure.get("references") or []):
+            fail("references not catalogued")
+        if not (output_dir / "structure.md").is_file():
+            fail("structure.md was not written")
+
         headers = load_json(output_dir / "headers_footers.json")
         roles = {(h.get("role"), "Journal" in (h.get("text") or "") or "Page" in (h.get("text") or "")) for h in headers}
         if len(headers) < 4:

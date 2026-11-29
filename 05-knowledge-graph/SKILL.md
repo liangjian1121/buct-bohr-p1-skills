@@ -38,12 +38,21 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 3. `scripts/extract_candidates.py`：从正文和清单元数据抽取保守候选（作者、缩写定义、带线索的方法/材料短语、带条件的指标）。若 `/input` 或 `/app/work` 中有 `annotations.json`，在同一证据规则下合并。
 4. `scripts/build_graph.py`：先摄入 primary，再摄入 secondary，保留已有编号。同篇内可按大小写或缩写定义合并，并记录依据。
 5. `scripts/align_entities.py`：跨篇只写 `candidate_same_as` 或 `not_same_as`，不把两篇节点塌缩成一个。相同通用术语不等于同一物理样品、模型实例、数据集或实验条件；指标数值与条件不得跨篇融合。
-6. `scripts/validate_graph.py`：检查缺证据、短引不在段落中、错误类型、串用第一篇元数据、编造节点、跨篇数值融合等。
-7. `scripts/query_graph.py`：至少实际执行 3 个查询（各篇方法、跨篇对齐与不得合并项、各篇指标及条件），并执行 case/task 中的其他问题。无证据时标为无法确定，不要编答案。
+6. `scripts/query_graph.py`：至少实际执行 3 个查询（各篇方法、跨篇对齐与不得合并项、各篇指标及条件），并执行 case/task 中的其他问题。无证据时标为无法确定，不要编答案。
+7. `scripts/validate_graph.py`：检查缺证据、短引不在段落中、错误类型、串用第一篇元数据、编造节点、跨篇数值融合，以及查询是否满 3 个且带证据。
 8. `scripts/export_graph.py`：写出 `graph.json`、`graph.md`、`graph.ttl`（UTF-8 文本，不是 XML）。
 9. `scripts/write_result.py`：把草稿与官方 `output_contract` 合并为 `/app/output/result.json`。`run_pipeline.py` 已调用；若你补了标注或改了图谱，请再运行构建之后的步骤或整条流水线。
 
 对照原文修订时，把补标写入 `/app/work/annotations.json`（格式见 `examples/sample_annotations.json`，该文件只是示例），然后重跑流水线。不得删除证据字段，不得把未报告或冲突改写成无依据的事实。
+
+## 定稿核对清单（必须实际执行）
+
+1. `corpus_summary.json` 里确实是两篇独立论文。根级 DOI/title/authors 只属于 primary，不得套到 secondary。同篇的 JSON 与 Markdown 不算两篇。
+2. 每个实质节点和边都有独立的 `source_id`、`paragraph_id`（组织方 JATS 段落 ID，不是 PDF 页码）和原文短引；短引必须能在该段落中找到。
+3. `alignment.json` 只有 `candidate_same_as` 或 `not_same_as`。相同方法/材料术语若条件、样品或数值不同，必须是 `not_same_as`，不得把两篇结果合成一个结论。
+4. `queries.json` 至少有 3 个**已执行**查询，每个都有结果子图、证据或明确的无法确定项。
+5. `validation.json` 无关键错误后再定稿。有错误时 `status` 只能是 `partial` 或 `failed`，并在 `limits` 说明。
+6. 不要在输出里写“原 PDF 第 1 页”之类自建页码。
 
 详细口径见 `resources/extraction_rules.md`、`resources/schema.json` 和 `resources/quality_checks.md`。
 

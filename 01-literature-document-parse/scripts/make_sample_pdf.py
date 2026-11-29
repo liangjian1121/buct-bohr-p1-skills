@@ -55,6 +55,8 @@ def _wrap(text: str, width_chars: int) -> list[str]:
 def build_pdf() -> bytes:
     header = "Journal of Sample Studies  Vol. 1"
     title = "A Two-Column Layout Test Paper"
+    authors = "Alice Example and Bob Fixture"
+    affiliation = "Dept. of Sample Layout, Example University"
     abstract_label = "Abstract"
     abstract = (
         "This unofficial example checks that a parser emits left-column text "
@@ -79,7 +81,8 @@ def build_pdf() -> bytes:
         ("3. Results", 12),
         (
             "The right column reports an accuracy of 91.3% on the held-out layout "
-            "fixture. RIGHT-UNIQUE-TOKEN belongs only here. This number must stay in Results.",
+            "fixture. RIGHT-UNIQUE-TOKEN belongs only here. This number must stay in Results. "
+            "Accuracy is computed as Acc = n_c / n (1).",
             10,
         ),
         ("4. Conclusion", 12),
@@ -121,9 +124,11 @@ def build_pdf() -> bytes:
     # Page 1
     p1 = []
     p1.append((header, 160, 760, 9.0))
-    p1.append((title, 120, 720, 18.0))
-    p1.append((abstract_label, 72, 680, 12.0))
-    y = 662
+    p1.append((title, 120, 730, 16.0))
+    p1.append((authors, 170, 708, 11.0))
+    p1.append((affiliation, 120, 692, 9.0))
+    p1.append((abstract_label, 72, 672, 12.0))
+    y = 656
     for line in _wrap(abstract, 88):
         p1.append((line, 72, y, 10.0))
         y -= 13
@@ -136,8 +141,12 @@ def build_pdf() -> bytes:
 
     p2 = []
     p2.append((header, 160, 760, 9.0))
-    p2.extend(column_items(left2, 54, 700, 38))
-    p2.extend(column_items(right2, 324, 700, 38))
+    p2.append(("Table 1: Layout fixture scores (example only).", 54, 720, 9.0))
+    p2.append(("Split       Accuracy    n", 54, 704, 9.0))
+    p2.append(("Held-out    91.3%       12", 54, 690, 9.0))
+    p2.append(("Train       99.0%       48", 54, 676, 9.0))
+    p2.extend(column_items(left2, 54, 650, 38))
+    p2.extend(column_items(right2, 324, 650, 38))
     p2.append(("Page 2 of 2", 260, 36, 9.0))
 
     streams = [_page_stream(p1), _page_stream(p2)]

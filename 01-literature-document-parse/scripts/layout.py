@@ -31,6 +31,33 @@ CAPTION_RE = re.compile(
 )
 FOOTNOTE_START_RE = re.compile(r"^(?:\[\d+\]|\d+|[¹²³⁴⁵⁶⁷⁸⁹*]|\*\*?)\s+\S")
 
+FORMULA_NUM_RE = re.compile(
+    r"(?:\(\s*[A-Za-z]?\d+[A-Za-z]?\s*\)|\bEq(?:uation)?s?\.?\s*\(?\s*[A-Za-z]?\d+)",
+    re.I,
+)
+MATHISH_RE = re.compile(
+    r"[=≈≠≤≥±×÷√∑∫∞αβγδεθλμσφωΔΩπ^_]|\\frac|\\sum|[A-Za-z]\s*=\s*"
+)
+REF_HEADING_RE = re.compile(r"^(?:\d+[\.\s]+)?(?:references|bibliography|参考文献)\s*$", re.I)
+
+
+def looks_like_formula(text: str, kind: str, size: float, body_size: float) -> bool:
+    if kind in {"caption", "footnote", "heading", "header", "footer"}:
+        return False
+    t = text or ""
+    if not t or len(t) > 280:
+        return False
+    has_num = bool(FORMULA_NUM_RE.search(t))
+    mathish = bool(MATHISH_RE.search(t))
+    if has_num and mathish:
+        return True
+    # Reject ordinary prose that merely contains a measurement like "n = 12".
+    if re.search(r"\b(?:the|and|was|were|with|sample size|accuracy of|cutoff)\b", t, re.I) and not has_num:
+        return False
+    if mathish and t.count("=") >= 1 and len(t) <= 80 and len(t.split()) <= 16:
+        return True
+    return False
+
 # Heading patterns are also listed in resources/heading_patterns.json; keep a
 # conservative built-in copy so the algorithm still runs if the resource is absent.
 BUILTIN_HEADING_RE = re.compile(
@@ -450,6 +477,8 @@ def _line_to_block(ln: dict[str, Any], page_no: int, seq: int, column: str) -> d
         kind = "caption"
     elif FOOTNOTE_START_RE.match(text) and (ln.get("size") or 12) <= 10.5:
         kind = "footnote"
+    elif looks_like_formula(text, kind, float(ln.get("size") or 0), 10.0):
+        kind = "formula"
     return {
         "block_id": block_id,
         "page": page_no,
@@ -660,9 +689,23 @@ def layout_document(extracted: dict[str, Any], resource_dir: Path | None = None)
     sizes = [float(b.get("size") or 0) for b in blocks if b.get("kind") == "body" and b.get("size")]
     body_size = sorted(sizes)[len(sizes) // 2] if sizes else 10.0
     mark_headings(blocks, heading_re, body_size)
+    for b in blocks:
+        if looks_like_formula(b.get("text") or "", b.get("kind") or "body", float(b.get("size") or 0), body_size):
+            if b.get("kind") == "body":
+                b["kind"] = "formula"
     # re-merge after heading marks so headings stay separate
     paras = merge_paragraphs(blocks)
     sections = build_sections(blocks, paras)
+    in_refs = False
+    for p in paras:
+        title = (p.get("text") or "").strip()
+        if p.get("kind") == "heading" and REF_HEADING_RE.match(title):
+            in_refs = True
+            continue
+        if p.get("kind") == "heading" and in_refs:
+            in_refs = False
+        if in_refs and p.get("kind") in {"body", "formula", "footnote"}:
+            p["kind"] = "reference"
 
     body_text_parts = []
     for b in blocks:

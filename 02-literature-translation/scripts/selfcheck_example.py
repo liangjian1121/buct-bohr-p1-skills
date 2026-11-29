@@ -217,6 +217,36 @@ def check_happy_and_verifier(failures: list[str]) -> None:
         else:
             ok("good example covers every sample unit")
 
+        # Term lock must be mechanically enforced, not only described.
+        alignment = load(work_dir / "alignment.json")
+        drifted = False
+        for u in alignment.get("units") or []:
+            tgt = u.get("target") or ""
+            if "可见光驱动光催化" in tgt:
+                u["target"] = tgt.replace("可见光驱动光催化", "visible-light-driven photocatalysis")
+                drifted = True
+                break
+        if not drifted:
+            fail("could not construct a leftover-term fixture for enforcement", failures)
+        else:
+            (work_dir / "alignment.json").write_text(json.dumps(alignment, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            code = run("enforce_glossary.py", ["--work-dir", str(work_dir), "--output-dir", str(output_dir)])
+            if code != 0:
+                fail(f"enforce_glossary exited {code}", failures)
+            restored = load(work_dir / "alignment.json")
+            if not any("可见光驱动光催化" in (u.get("target") or "") for u in restored.get("units") or []):
+                fail("enforce_glossary did not write the locked term back into the translation", failures)
+            else:
+                ok("enforce_glossary restored a leftover locked term")
+            report = load(output_dir / "glossary_enforcement.json")
+            if not (report.get("change_count") or 0):
+                fail(f"enforcement report recorded no changes: {report}", failures)
+
+        run("verify_translation.py", ["--work-dir", str(work_dir), "--output-dir", str(output_dir)])
+        ver = load(output_dir / "verification.json")
+        if ver.get("error_count") != 0:
+            fail(f"after enforcement, verification should be clean, got {ver.get('issues')}", failures)
+
         # Bad translations in a fresh copy of the skeleton (re-apply on current alignment sources).
         # First restore empty targets except formulas by re-running draft? Current alignment has good
         # translations; applying bad file will overwrite provided units and leave U013 if omitted.

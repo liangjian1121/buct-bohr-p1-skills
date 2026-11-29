@@ -107,3 +107,46 @@ def split_sentences(text: str) -> list[str]:
 
 def normalize_space(text: str) -> str:
     return re.sub(r"[ \t]+", " ", (text or "").replace("\r\n", "\n")).strip()
+
+
+NUM_UNIT_RE = re.compile(
+    r"(?P<num>\d+(?:\.\d+)?)\s*"
+    r"(?P<unit>wt%|vol%|%|mAh(?:\s*(?:g-1|g−1|g⁻¹|/g))?|kJ(?:\s*mol-1)?|eV|ppm|°\s*C|K|hours|hour|min|h\b|MPa|kV|mM|μM|uM|nM|\bM\b|A\s*g-1|A\s*g⁻¹|A\s*g−1)",
+    re.I,
+)
+
+UNIT_ALIASES = {
+    "mah g-1": "mAh_g-1",
+    "mah g−1": "mAh_g-1",
+    "mah g⁻¹": "mAh_g-1",
+    "mah/g": "mAh_g-1",
+    "° c": "°C",
+    "°c": "°C",
+    "wt%": "wt%",
+    "vol%": "vol%",
+    "%": "%",
+    "kj mol-1": "kJ_mol-1",
+    "a g-1": "A_g-1",
+    "a g⁻¹": "A_g-1",
+    "a g−1": "A_g-1",
+}
+
+
+def normalize_unit(unit: str) -> str:
+    u = re.sub(r"\s+", " ", (unit or "").strip().lower())
+    u = u.replace("−", "-").replace("⁻¹", "-1")
+    return UNIT_ALIASES.get(u, u)
+
+
+def extract_numbers(text: str) -> list[dict[str, str]]:
+    found: list[dict[str, str]] = []
+    for m in NUM_UNIT_RE.finditer(text or ""):
+        found.append({
+            "raw": m.group(0).strip(),
+            "value": m.group("num"),
+            "unit": normalize_unit(m.group("unit") or ""),
+        })
+    # Bare integers sometimes matter (cycle counts, n=3) — keep conservative.
+    for m in re.finditer(r"\bn\s*=\s*(\d+)\b", text or "", re.I):
+        found.append({"raw": m.group(0), "value": m.group(1), "unit": "n", "kind": "sample_size"})
+    return found

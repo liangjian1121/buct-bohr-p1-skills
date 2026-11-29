@@ -213,6 +213,41 @@ def main() -> int:
     if len(papers) < 2:
         issues.append(issue("missing_evidence", "error", "Fewer than two papers were loaded. The live task expects two independent papers."))
 
+    queries = load_json(work_dir / "queries.json", optional=True) or {}
+    qlist = queries.get("queries") if isinstance(queries, dict) else queries
+    qlist = qlist or []
+    if len(qlist) < 3:
+        issues.append(issue(
+            "insufficient_queries", "error",
+            f"The live task requires at least 3 actually executed queries; found {len(qlist)}.",
+        ))
+    executed_with_payload = 0
+    for q in qlist:
+        ev = q.get("evidence") or []
+        und = q.get("undetermined") or []
+        sub = q.get("subgraph") or {}
+        has_nodes = bool((sub.get("nodes") or []) or (sub.get("edges") or []))
+        if ev or und or has_nodes or q.get("status") in {"no_result", "undetermined", "insufficient"}:
+            executed_with_payload += 1
+        # Official locators in evidence must be source_id + paragraph_id, not PDF pages.
+        flat_ev = ev if isinstance(ev, list) else [ev]
+        for item in flat_ev:
+            recs = item if isinstance(item, list) else [item]
+            for rec in recs:
+                if not isinstance(rec, dict):
+                    continue
+                if rec.get("page") and not rec.get("paragraph_id"):
+                    issues.append(issue(
+                        "pdf_page_claimed", "error",
+                        f"query {q.get('query_id')} evidence uses a page locator without paragraph_id",
+                        item_id=q.get("query_id"),
+                    ))
+    if qlist and executed_with_payload < min(3, len(qlist)):
+        issues.append(issue(
+            "insufficient_queries", "error",
+            "Fewer than 3 queries recorded a subgraph, evidence, or an honest undetermined result.",
+        ))
+
     errors = [i for i in issues if i.get("severity") == "error"]
     warnings = [i for i in issues if i.get("severity") == "warning"]
     report = {

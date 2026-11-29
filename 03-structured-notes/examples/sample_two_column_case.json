@@ -1,0 +1,8 @@
+{
+  "case_id": "example-twocolumn-not-official",
+  "output_contract": {
+    "official_placeholder": "keep-columns"
+  },
+  "materials": ["sample_two_column.txt"],
+  "note": "EXAMPLE ONLY. This is not an official contest case. It checks left-then-right order and header stripping."
+}

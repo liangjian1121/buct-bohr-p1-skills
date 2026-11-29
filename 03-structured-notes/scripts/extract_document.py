@@ -3,6 +3,8 @@
 
 Reads actual files. Does not invent text. Flags encrypted, empty, likely-scan,
 two-column, very long, and non-text inputs so the agent can take over honestly.
+When layout text looks two-column, reorder left then right instead of leaving
+row-wise interleaving in place.
 """
 from __future__ import annotations
 
@@ -19,6 +21,13 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from common import load_json, normalize_space, write_json  # noqa: E402
+from layout_text import (  # noqa: E402
+    detect_running_lines,
+    find_captions,
+    isolate_heading_lines,
+    reorder_layout_page,
+    strip_running_lines,
+)
 
 TEXT_EXT = {".md", ".txt", ".tex", ".html", ".htm", ".rtf", ".csv"}
 DOC_EXT = TEXT_EXT | {".pdf", ".docx", ".doc"}
@@ -42,6 +51,7 @@ def language_hint(text: str) -> str:
 
 
 def paragraphs_from_text(text: str, page: int, start_id: int = 1) -> list[dict[str, Any]]:
+    text = isolate_heading_lines(text or "")
     chunks = re.split(r"\n\s*\n", text or "")
     out = []
     pid = start_id
@@ -96,6 +106,43 @@ def pdftotext_page(path: Path, page: int, layout: bool) -> tuple[str, str]:
     return out, err
 
 
+def count_gap_lines(layout_text: str) -> int:
+    n = 0
+    for line in (layout_text or "").splitlines():
+        if re.search(r"\S.{10,40}? {6,}\S", line):
+            n += 1
+    return n
+
+
+def finalize_page_text(raw: str, layout_text: str, page: int, rec: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Choose a reading-order text for one page, reordering columns when needed."""
+    meta: dict[str, Any] = {"source": "raw", "reordered": False, "likely_two_column": False}
+    layout_text = layout_text or ""
+    raw = raw or ""
+    gap_lines = count_gap_lines(layout_text)
+    if gap_lines >= 4:
+        rec["flags"]["likely_two_column"] = True
+    chosen = raw if raw.strip() else layout_text
+    # Prefer layout + left-then-right when the page looks two-column.
+    if layout_text.strip() and (gap_lines >= 4 or rec["flags"].get("likely_two_column")):
+        reordered, info = reorder_layout_page(layout_text)
+        meta.update(info)
+        if info.get("reordered") and reordered.strip():
+            chosen = reordered
+            meta["source"] = "layout_reordered"
+            rec["flags"]["column_reordered"] = True
+        elif layout_text.strip():
+            chosen = layout_text
+            meta["source"] = "layout"
+            rec["warnings"].append(
+                f"page {page}: two-column layout suspected but gutter was not confident; kept layout text and left a warning"
+            )
+    elif not raw.strip() and layout_text.strip():
+        chosen = layout_text
+        meta["source"] = "layout"
+    return chosen, meta
+
+
 def extract_pdf(path: Path) -> dict[str, Any]:
     rec: dict[str, Any] = {
         "path": str(path),
@@ -103,16 +150,19 @@ def extract_pdf(path: Path) -> dict[str, Any]:
         "pages": [],
         "warnings": [],
         "errors": [],
+        "captions": [],
         "flags": {
             "encrypted": False,
             "likely_scan": False,
             "likely_two_column": False,
+            "column_reordered": False,
             "empty": False,
             "permission_limited": False,
             "very_long": False,
             "language_hint": "unknown",
             "page_count": 0,
             "ocr_attempted": False,
+            "headers_stripped": 0,
         },
     }
     if not shutil.which("pdftotext"):
@@ -124,7 +174,6 @@ def extract_pdf(path: Path) -> dict[str, Any]:
     n = pdf_page_count(path)
     pages: list[dict[str, Any]] = []
     stderr_all = []
-    # Probe first page to detect encryption / errors.
     probe_text, probe_err = pdftotext_page(path, 1, layout=False)
     if re.search(r"password|encrypt|owner|permission", probe_err, re.I):
         rec["flags"]["encrypted"] = True
@@ -136,6 +185,7 @@ def extract_pdf(path: Path) -> dict[str, Any]:
 
     max_pages = n or 200
     empty_streak = 0
+    raw_pages: list[tuple[str, str]] = []
     for i in range(1, max_pages + 1):
         text, err = pdftotext_page(path, i, layout=False)
         layout_text, err2 = pdftotext_page(path, i, layout=True)
@@ -146,28 +196,39 @@ def extract_pdf(path: Path) -> dict[str, Any]:
             if i > 1 and empty_streak >= 2:
                 break
             if i == 1 and empty_streak == 1 and not n:
-                # Could be an empty first page or not a readable PDF; try one more.
                 continue
         else:
             empty_streak = 0
-        chosen = text if text.strip() else layout_text
-        gap_lines = 0
-        for line in (layout_text or "").splitlines():
-            if re.search(r"\S.{10,40}? {6,}\S", line):
-                gap_lines += 1
-        if gap_lines >= 6:
-            rec["flags"]["likely_two_column"] = True
-        pages.append({
-            "page": i,
-            "text": chosen,
-            "char_count": len(chosen.strip()),
-            "paragraphs": paragraphs_from_text(chosen, i),
-        })
+        raw_pages.append((text, layout_text))
         if n is None and i >= 80:
             rec["warnings"].append("page count unknown; stopped at 80 pages")
             rec["flags"]["very_long"] = True
             break
 
+    running = detect_running_lines([lt or t for t, lt in raw_pages])
+    dropped_total = 0
+    for i, (text, layout_text) in enumerate(raw_pages, 1):
+        if running:
+            text, d1 = strip_running_lines(text, running)
+            layout_text, d2 = strip_running_lines(layout_text, running)
+            dropped_total += max(d1, d2)
+        chosen, meta = finalize_page_text(text, layout_text, i, rec)
+        if running:
+            chosen, dropped = strip_running_lines(chosen, running)
+            dropped_total += dropped
+        pages.append({
+            "page": i,
+            "text": chosen,
+            "char_count": len(chosen.strip()),
+            "paragraphs": paragraphs_from_text(chosen, i),
+            "layout": meta,
+        })
+
+    rec["flags"]["headers_stripped"] = dropped_total
+    if dropped_total:
+        rec["warnings"].append(
+            f"dropped {dropped_total} repeated header/footer line(s); confirm that no unique title line was removed"
+        )
     rec["pages"] = pages
     rec["flags"]["page_count"] = len(pages)
     if len(pages) >= 40:
@@ -186,13 +247,41 @@ def extract_pdf(path: Path) -> dict[str, Any]:
         ocr_notes = maybe_ocr(path, rec)
         if ocr_notes:
             rec["warnings"].append(ocr_notes)
+    attach_captions(rec)
     if rec["flags"]["likely_two_column"]:
         rec["warnings"].append(
-            "layout suggests two-column pages; reading order may be mixed. Verify section cuts against the PDF."
+            "layout suggests two-column pages; text was reordered left-then-right when a gutter was found. "
+            "Verify section cuts and anchors against the PDF, because reading order may still be offset."
         )
     if rec["flags"]["empty"] and not rec["flags"]["encrypted"]:
         rec["errors"].append("no extractable text layer")
     return rec
+
+
+def attach_captions(rec: dict[str, Any]) -> None:
+    captions: list[dict[str, Any]] = []
+    for page in rec.get("pages") or []:
+        page_no = int(page.get("page") or 1)
+        paras = page.get("paragraphs") or []
+        if paras:
+            for para in paras:
+                for cap in find_captions(para.get("text") or "", page_no, para.get("para_id") or ""):
+                    captions.append(cap)
+        else:
+            captions.extend(find_captions(page.get("text") or "", page_no, ""))
+    # Dedup by kind+id+page
+    out, seen = [], set()
+    for cap in captions:
+        key = (cap.get("kind"), cap.get("id"), cap.get("page"), cap.get("text"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(cap)
+    rec["captions"] = out
+    if out:
+        rec["warnings"].append(
+            f"located {len(out)} figure/table/formula mention(s); record them as present but do not invent unread values"
+        )
 
 
 def maybe_ocr(path: Path, rec: dict[str, Any]) -> str:
@@ -222,7 +311,6 @@ def maybe_ocr(path: Path, rec: dict[str, Any]) -> str:
             if not images:
                 return "OCR aborted: no page images"
             langs = "eng"
-            # chi_sim may be absent; tesseract will fail if requested and missing.
             try:
                 langs_out = run_cmd(["tesseract", "--list-langs"], timeout=20)
                 available = langs_out.stdout.decode("utf-8", "replace") + langs_out.stderr.decode("utf-8", "replace")
@@ -253,6 +341,7 @@ def maybe_ocr(path: Path, rec: dict[str, Any]) -> str:
             rec["full_text"] = "\n\n".join(p["text"] for p in rec["pages"])
             rec["flags"]["empty"] = len(rec["full_text"].strip()) < 40
             rec["flags"]["language_hint"] = language_hint(rec["full_text"])
+            attach_captions(rec)
             return f"OCR ran on {len(images)} page image(s); recovered text on {recovered} page(s). Later pages may still lack text."
     except OSError as exc:
         return f"OCR failed: {exc}"
@@ -265,16 +354,19 @@ def extract_docx(path: Path) -> dict[str, Any]:
         "pages": [],
         "warnings": ["DOCX has no reliable print page numbers; anchors use paragraph ids."],
         "errors": [],
+        "captions": [],
         "flags": {
             "encrypted": False,
             "likely_scan": False,
             "likely_two_column": False,
+            "column_reordered": False,
             "empty": False,
             "permission_limited": False,
             "very_long": False,
             "language_hint": "unknown",
             "page_count": 1,
             "ocr_attempted": False,
+            "headers_stripped": 0,
         },
     }
     try:
@@ -304,6 +396,7 @@ def extract_docx(path: Path) -> dict[str, Any]:
     rec["full_text"] = full
     rec["flags"]["language_hint"] = language_hint(full)
     rec["flags"]["empty"] = len(full.strip()) < 40
+    attach_captions(rec)
     return rec
 
 
@@ -315,16 +408,19 @@ def extract_text_file(path: Path) -> dict[str, Any]:
         "pages": [],
         "warnings": [],
         "errors": [],
+        "captions": [],
         "flags": {
             "encrypted": False,
             "likely_scan": False,
             "likely_two_column": False,
+            "column_reordered": False,
             "empty": False,
             "permission_limited": False,
             "very_long": False,
             "language_hint": "unknown",
             "page_count": 1,
             "ocr_attempted": False,
+            "headers_stripped": 0,
         },
     }
     try:
@@ -348,24 +444,45 @@ def extract_text_file(path: Path) -> dict[str, Any]:
         text = re.sub(r"&gt;", ">", text)
     else:
         text = raw
-    # Form-feed page breaks, if any.
     chunks = text.split("\f") if "\f" in text else [text]
+    running = detect_running_lines(chunks) if len(chunks) >= 2 else set()
+    dropped_total = 0
     pages = []
     for i, chunk in enumerate(chunks, 1):
+        body = chunk
+        if running:
+            body, dropped = strip_running_lines(body, running)
+            dropped_total += dropped
+        if count_gap_lines(body) >= 3:
+            rec["flags"]["likely_two_column"] = True
+            reordered, info = reorder_layout_page(body)
+            if info.get("reordered") and reordered.strip():
+                body = reordered
+                rec["flags"]["column_reordered"] = True
+            else:
+                rec["warnings"].append(f"page {i}: two-column layout suspected but not confidently reordered")
         pages.append({
             "page": i,
-            "text": chunk,
-            "char_count": len(chunk.strip()),
-            "paragraphs": paragraphs_from_text(chunk, i),
+            "text": body,
+            "char_count": len(body.strip()),
+            "paragraphs": paragraphs_from_text(body, i),
         })
+    rec["flags"]["headers_stripped"] = dropped_total
+    if dropped_total:
+        rec["warnings"].append(f"dropped {dropped_total} repeated header/footer line(s)")
     rec["pages"] = pages
     rec["flags"]["page_count"] = len(pages)
-    rec["full_text"] = "\n\n".join(c for c in chunks)
+    rec["full_text"] = "\n\n".join(p["text"] for p in pages)
     rec["flags"]["language_hint"] = language_hint(rec["full_text"])
     rec["flags"]["empty"] = len(rec["full_text"].strip()) < 40
     if len(rec["full_text"]) > 200_000:
         rec["flags"]["very_long"] = True
         rec["warnings"].append("text is very long; process incrementally and keep anchors")
+    if rec["flags"].get("column_reordered"):
+        rec["warnings"].append(
+            "two-column text was reordered left-then-right; verify anchors against the original layout"
+        )
+    attach_captions(rec)
     return rec
 
 
@@ -381,7 +498,6 @@ def iter_candidates(work_dir: Path, summary: dict[str, Any]) -> list[Path]:
         if not p.is_file() or p.name in SKIP_NAMES:
             continue
         if p.suffix.lower() in DOC_EXT and p.resolve() not in seen:
-            # skip skill-internal copies if any
             if p.parts and "scripts" in p.parts:
                 continue
             seen.add(p.resolve())
@@ -417,20 +533,20 @@ def main() -> int:
     usable = [d for d in docs if not d.get("flags", {}).get("empty")]
     primary = None
     if usable:
-        # Prefer PDF/DOCX with most text, else the longest text file that is not task/case.
         primary = max(usable, key=lambda d: len((d.get("full_text") or "")))
     payload = {
         "documents": docs,
         "primary": primary["path"] if primary else "",
         "status": "ok" if primary else ("partial" if docs else "failed"),
         "warnings": [] if docs else ["no paper-like files found in the work directory"],
+        "captions": (primary or {}).get("captions") or [],
     }
     if not docs:
         payload["errors"] = ["no source document was copied into the work directory"]
     write_json(out_path, payload)
     print(f"extracted {len(docs)} document(s); primary={payload['primary'] or 'NONE'}")
     print(f"wrote {out_path}")
-    return 0 if docs else 0  # pipeline decides status; always write output
+    return 0
 
 
 if __name__ == "__main__":

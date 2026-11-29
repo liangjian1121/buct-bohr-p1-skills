@@ -26,6 +26,7 @@ STAGES = (
     ("protect", "protect_spans.py", ["--work-dir", "{work}"]),
     ("terms", "extract_terms.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
     ("align", "draft_alignment.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
+    ("enforce_glossary", "enforce_glossary.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
     ("verify", "verify_translation.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
 )
 
@@ -51,6 +52,7 @@ def collect_outputs(output_dir: Path) -> dict[str, str]:
         "bilingual.md",
         "alignment.json",
         "glossary.json",
+        "glossary_enforcement.json",
         "verification.json",
         "verification.md",
         "result.json",

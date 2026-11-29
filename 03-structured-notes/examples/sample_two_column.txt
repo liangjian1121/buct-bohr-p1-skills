@@ -1,0 +1,20 @@
+Journal of Example Studies                                                  123
+
+An Example Two-Column Note (EXAMPLE — not an official contest case)
+
+This study aims to test whether               The right column states a held-out
+left-then-right reading order is preserved    accuracy of 91.3% on the layout fixture.
+in structured notes.                          
+                                              This number belongs only to the right
+The left column introduces the research       column.
+question whether column order can be          
+recovered.                                    3. Results
+
+2. Methods                                    We found that the left-column question
+                                              must appear before the 91.3% figure in the
+Tests were performed at 25 °C on n = 2        notes.
+synthetic pages.                              Journal of Example Studies                                                  124
+
+4. Limitations
+
+A limitation is that this fixture is synthetic and is not an official contest case. Pouch-cell layouts were not investigated.

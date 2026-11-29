@@ -168,12 +168,51 @@ def main() -> int:
     if len(seen_ids) != len(set(seen_ids)):
         issue("alignment", "", "duplicate unit_id values exist", "error")
 
+    def typ_of(u):
+        return (u.get("type") or u.get("unit_type") or "body")
+
+    type_names = ("title", "abstract", "caption", "conclusion", "body", "formula", "heading")
+    by_type = {}
+    for name in type_names:
+        group = [u for u in units if typ_of(u) == name]
+        if not group:
+            continue
+        pending_g = [u for u in group if typ_of(u) != "formula" and (u.get("target_status") == "pending" or not (u.get("target") or "").strip())]
+        by_type[name] = {"count": len(group), "pending": len(pending_g)}
+        if pending_g:
+            issue("coverage_type", "", f"{name} units still pending: " + ", ".join((u.get("unit_id") or "?") for u in pending_g[:8]), "warning")
+
+    for term in locked:
+        missing_scope = []
+        for u in units:
+            typ = typ_of(u)
+            if typ not in {"title", "abstract", "caption", "conclusion", "body", "heading"}:
+                continue
+            src_hit = term_present(u.get("source") or "", term["source"]) or any(
+                term_present(u.get("source") or "", v) for v in term.get("variants") or []
+            )
+            if not src_hit:
+                continue
+            tgt = u.get("target") or ""
+            if not tgt.strip() or u.get("target_status") == "pending":
+                continue
+            if not term_present(tgt, term["target"]):
+                missing_scope.append(f"{typ}:{u.get('unit_id')}")
+        if missing_scope:
+            issue(
+                "terminology_scope",
+                "",
+                f"locked term {term['source']!r}->{term['target']!r} missing in " + ", ".join(missing_scope[:10]),
+                "error",
+            )
+
     coverage = {
         "unit_count": len(units),
         "translated": sum(1 for u in units if (u.get("target") or "").strip() and u.get("target_status") != "pending"),
         "pending": sum(1 for u in units if u.get("target_status") == "pending" or not (u.get("target") or "").strip()),
         "formula_copied": sum(1 for u in units if u.get("type") == "formula"),
         "markup_count": len(markup_spans),
+        "by_type": by_type,
     }
     errors = [i for i in issues if i["severity"] == "error"]
     warnings = [i for i in issues if i["severity"] == "warning"]

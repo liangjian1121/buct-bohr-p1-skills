@@ -49,9 +49,21 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 1. `scripts/prepare_workspace.py`：把 `/input` 中已有文件复制到 `/app/work`，记录 `case_id`、`output_contract` 和任务问题。不修改 `/input`，不编造缺失文件。
 2. `scripts/extract_document.py`：用当前环境可用的后端抽取带框文字。优先 pymupdf / pdfplumber、其次 poppler `pdftotext -bbox-layout`、再次 pypdf，最后使用本包标准库解析器。加密件、空文本层、扫描件、图像区会记入警告。
 3. 流水线随后调用 `layout.py`：剥离重复页眉页脚，检测栏缝，按“先左栏后右栏、通栏带单独成带”输出阅读顺序，并识别章节。规则见 `resources/layout_rules.md`。
-4. `scripts/write_result.py`：把草稿与官方 `output_contract` 合并为 `/app/output/result.json`。`run_pipeline.py` 已调用；若你手工改了草稿，请再运行一次。
+4. 流水线随后调用 `scripts/catalog_structure.py`：把标题、作者与单位、摘要、章节层级、图表题注、表格行列、公式编号、参考文献、页眉页脚和脚注写成可核验目录（`structure.md` / `structure.json`）。缺项标为 missing，不补造。若环境有 pdfplumber，会额外尝试表格结构抽取。
+5. `scripts/write_result.py`：把草稿与官方 `output_contract` 合并为 `/app/output/result.json`。`run_pipeline.py` 已调用；若你手工改了草稿，请再运行一次。
 
-对照原 PDF 修订 `reading_order.md` 后，如有必要再更新 `result.json`。修订时不得删除锚点，不得把未读出部分改写成猜测正文。
+对照原 PDF 修订 `reading_order.md` 与 `structure.md` 后，如有必要再更新 `result.json`。修订时不得删除锚点，不得把未读出部分改写成猜测正文。
+
+## 定稿核对清单（必须实际执行）
+
+跑完流水线后，按下面逐项核对，不要只读一遍说明：
+
+1. 打开 `coverage.json`：标题、作者、单位、摘要、章节、题注、表格、公式、参考文献、页眉页脚、脚注，哪项是 `missing` 就保持 missing，并在 `limits` 说明。
+2. 抽查一处双栏页：左栏段应出现在右栏段之前；通栏题注/公式不得被拆进某一栏。
+3. 抽查一张表：`tables.json` 的行列是否与原文单元格一致；对不上就标注，不合并错格。
+4. 抽查一条公式：编号与符号是否与原文一致，不要改写成解释性文字。
+5. 每个保留下来的段落/表格仍能在 `blocks.json` 或结构目录中指回 page 与 bbox。
+6. 需要改稿时只改可编辑输出，然后重新运行 `write_result.py` 或整条流水线。
 
 ## 交付物
 
@@ -64,6 +76,10 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 | `blocks.json` / `paragraphs.json` | 每个块/段的文本、栏号、bbox 与 page |
 | `headers_footers.json` | 从正文剥离的页眉页脚，保留原文和位置 |
 | `unreadable.json` | 未能解码的区域及原因，不填造内容 |
+| `structure.md` / `structure.json` | 题录、摘要、题注、表格、公式、参考文献、脚注与覆盖检查 |
+| `metadata.json` | 标题、作者、单位、摘要 |
+| `tables.json` / `formulas.json` / `captions.json` / `footnotes.json` / `references.json` | 结构元素及页码/bbox |
+| `coverage.json` | 上述结构项是否 recovered，缺项如实列出 |
 | `qa.json` | 若 task/case 中有问题，给出带证据的摘录或“证据不足” |
 | `result.json` | 评测主结果，见下节 |
 
@@ -95,10 +111,10 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 
 ## 阅读与解析原则
 
-- **提得全**：正文、题注、脚注应进入输出；页眉页脚单独列出，不混进正文。
-- **排得对**：双栏/多栏按左栏再右栏输出，不要按视觉行左右拼接。
-- **拆得清**：保留论文自己的章节标题与编号；切不到标题时不要改填通用模板。
-- **核得回**：每段都有 page、block_id、bbox。读不出就标注原因，不要猜。
+- **提得全**：正文、图表题注、脚注与参考文献应进入输出，不漏行、不丢段；页眉页脚单独列出，不混进正文。
+- **排得对**：双栏/多栏/跨栏/跨页按原版面顺序输出，不要按视觉行左右拼接，不要把相邻段落拼成一句。
+- **拆得清**：保留论文自己的章节标题与编号；表格给出可继续处理的行列/单元格；公式保留上下标、希腊字母与编号。切不到标题时不要改填通用模板。图表与公式只作为结构元素，不解释科学含义。
+- **核得回**：每段文字、每张表格都能指回页码与区块。读不出就标注原因，不要猜。
 - 实际输入文件和原论文是事实依据；不要根据错误的领域标签补造数据。
 - 图表或公式按结构元素识别（位置、题注、未读出），不要求理解其科学含义，也不要编造其中的数值。
 

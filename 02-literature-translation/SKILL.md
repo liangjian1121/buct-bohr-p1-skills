@@ -38,8 +38,17 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 6. `scripts/draft_alignment.py`：写出 `alignment.json` 与 `bilingual.md` 骨架。公式单元默认复制原文。
 7. 审阅 `glossary.json`，为标题/摘要/图注中会重复出现的术语填写并锁定译名。
 8. 按单元顺序翻译。翻译时携带已锁定术语和相邻上下文，但不得把邻段内容并进本段。保护标记必须保留或在去保护后把原文片段放回。译不准处按 `resources/untranslated_markup.md` 标注。
-9. 将译文写入 JSON 后运行 `scripts/apply_translations.py --translations <file>`，再运行 `scripts/verify_translation.py`。按清单修正漏段、漏数字、术语漂移和否定丢失。
-10. 若改过对齐或结果草稿，再运行 `scripts/write_result.py`，保证 `result.json` 仍包含官方 `output_contract` 字段，且 `case_id` 只从运行时案例复制。
+9. 将译文写入 JSON 后运行 `scripts/apply_translations.py --translations <file>`，然后必须运行 `scripts/enforce_glossary.py`：该脚本会把锁定译名真正写回译文（并原样恢复被改写的公式），而不是只把术语表留在提示里。
+10. 再运行 `scripts/verify_translation.py`。按 `verification.md` 修正漏段、漏数字、漏单位、漏引用/公式编号、术语未锁定，以及标题/摘要/图注/结论中的译名不一致。不要在核验仍报 error 时把 status 写成 success。
+11. 若改过对齐或结果草稿，再运行 `scripts/write_result.py`，保证 `result.json` 仍包含官方 `output_contract` 字段，且 `case_id` 只从运行时案例复制。
+
+## 定稿核对清单（必须实际执行）
+
+1. `glossary.json` 中会在标题、摘要、正文、图注或结论里重复出现的术语已经填写 `target` 且 `locked=true`。
+2. 跑过 `enforce_glossary.py`，再跑 `verify_translation.py`。查看 `glossary_enforcement.json` 的 unresolved 与 `verification.md`。
+3. `alignment.json` 单元与原文段一一对应：不漏段、不重复、不错位；公式单元是原文复制。
+4. 数字、单位、公式、文献编号、否定与限定条件与原文一致；译不准处已用规定标记，而不是含混译出。
+5. 双语对照里每一段都能指回原文单元号和页码/段落定位。
 
 详细口径见 `resources/translation_rules.md` 与 `resources/term_policy.md`。
 
@@ -52,7 +61,8 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 | `bilingual.md` | 可继续编辑的段级双语对照 |
 | `alignment.json` | 单元级对应（段号、页码、原文、译文、保护片段） |
 | `glossary.json` | 术语表；锁定条目须在全文执行 |
-| `verification.json` / `verification.md` | 数字、单位、引用、图表编号、术语和否定关系的核验清单 |
+| `verification.json` / `verification.md` | 数字、单位、引用、图表编号、术语（含标题/摘要/图注/结论口径）和否定关系的核验清单 |
+| `glossary_enforcement.json` | 锁定译名被实际回填的记录，以及仍待人工处理的条目 |
 | `result.json` | 评测主结果，见下节 |
 
 PDF 若被渲染为预览图，把真实预览放到 `/app/output` 并在 `outputs` 中登记。不要用空文件假装已渲染。

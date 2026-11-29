@@ -474,6 +474,58 @@ def _page_shell(page: int, w: float, h: float, spans: list, images: list, unread
     }
 
 
+
+def extract_tables_pdfplumber(path: Path) -> list[dict]:
+    """Best-effort table structure from pdfplumber, if installed.
+
+    Failures are returned as an empty list with no invented cells.
+    """
+    try:
+        import pdfplumber  # type: ignore
+    except Exception:
+        return []
+    tables: list[dict] = []
+    try:
+        doc = pdfplumber.open(str(path))
+    except Exception:
+        return []
+    try:
+        for i, page in enumerate(doc.pages, 1):
+            try:
+                found = page.find_tables() or []
+            except Exception:
+                found = []
+            for j, tbl in enumerate(found, 1):
+                try:
+                    data = tbl.extract() or []
+                except Exception:
+                    data = []
+                rows = [[("" if c is None else str(c)) for c in (row or [])] for row in data]
+                if not rows or sum(len("".join(r).strip()) for r in rows) == 0:
+                    continue
+                bbox = None
+                try:
+                    if getattr(tbl, "bbox", None):
+                        bbox = [round(float(x), 3) for x in tbl.bbox]
+                except Exception:
+                    bbox = None
+                tables.append({
+                    "table_id": f"p{i}.t{j}",
+                    "page": i,
+                    "bbox": bbox,
+                    "rows": rows,
+                    "row_count": len(rows),
+                    "col_count": max((len(r) for r in rows), default=0),
+                    "source": "pdfplumber.find_tables",
+                    "readable": True,
+                })
+    finally:
+        try:
+            doc.close()
+        except Exception:
+            pass
+    return tables
+
 def extract_with_backends(path: Path, preferred: str | None = None) -> dict[str, Any]:
     """Return the first backend that yields a usable text layer, else the most informative failure."""
     attempts: list[str] = []

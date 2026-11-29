@@ -14,6 +14,7 @@
 | same_paper_as_two_sources | 相同 DOI 或标题被当成两篇论文。 |
 | stance_mismatch | 把“previous studies”等转述写成作者自述。 |
 | unreported_as_fact | 原文写明未报告的内容被写成已报告事实。 |
+| insufficient_queries | 实际执行的查询不足 3 个，或查询没有子图/证据/无法确定记录。 |
 
 处置：
 

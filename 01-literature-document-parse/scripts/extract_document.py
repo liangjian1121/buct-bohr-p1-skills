@@ -17,7 +17,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from common import load_json, normalize_space, write_json  # noqa: E402
-from pdf_backends import extract_with_backends, find_resources_yaml, try_official_tools  # noqa: E402
+from pdf_backends import extract_tables_pdfplumber, extract_with_backends, find_resources_yaml, try_official_tools  # noqa: E402
 
 TEXT_EXT = {".md", ".txt", ".tex", ".html", ".htm", ".rtf", ".csv"}
 DOC_EXT = TEXT_EXT | {".pdf", ".docx", ".doc"}
@@ -211,6 +211,14 @@ def main() -> int:
     docs = [extract_one(p) for p in candidates]
     for rec in docs:
         maybe_note_ocr(rec, tools)
+        path = Path(rec.get("path") or "")
+        if path.suffix.lower() == ".pdf":
+            tables = extract_tables_pdfplumber(path)
+            if tables:
+                rec["tables"] = tables
+                rec.setdefault("warnings", []).append(
+                    f"attached {len(tables)} pdfplumber table(s) as structure; cell text is literal"
+                )
         rec.setdefault("kind", Path(rec.get("path") or "").suffix.lower().lstrip(".") or "unknown")
     usable = [d for d in docs if not d.get("flags", {}).get("empty")]
     # Prefer a non-empty PDF over a text sidecar

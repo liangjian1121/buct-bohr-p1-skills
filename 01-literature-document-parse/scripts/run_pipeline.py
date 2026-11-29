@@ -25,6 +25,7 @@ from common import (  # noqa: E402
     write_text,
 )
 from extract_document import extract_one, iter_candidates, maybe_note_ocr  # noqa: E402
+from catalog_structure import catalog as catalog_structure, render_md as render_structure_md  # noqa: E402
 from layout import layout_document  # noqa: E402
 from pdf_backends import find_resources_yaml, try_official_tools  # noqa: E402
 from prepare_workspace import main as prepare_main  # noqa: E402
@@ -116,6 +117,8 @@ def markdown_report(layout: dict[str, Any], extract_rec: dict[str, Any], qa: lis
         f"- 去掉的页眉/页脚行: {stats.get('header_footer_count')}",
         f"- 未读出标记: {stats.get('unreadable_count')}",
         "",
+        "结构化目录（题录、题注、表格、公式、参考文献、脚注与覆盖检查）见同目录 `structure.md`。",
+        "",
         "## 阅读顺序正文",
         "",
         layout.get("reading_text") or "（无正文）",
@@ -183,6 +186,7 @@ def build_draft(
     missing = list(summary.get("missing") or [])
     limits = []
     status = "success"
+    structure = load_json(output_dir / "structure.json", optional=True) or {}
     if not primary or (primary.get("flags") or {}).get("empty"):
         status = "failed"
         limits.append("没有可用的正文文本层或源文件缺失，未编造正文。")
@@ -201,6 +205,9 @@ def build_draft(
     if missing:
         status = "partial" if status == "success" else status
         limits.append("有路径未能解析: " + "; ".join(missing[:8]))
+    missing_struct = (structure.get("missing_structure") if structure else None) or []
+    if missing_struct:
+        limits.append("以下结构项未能从文本层恢复（未编造）: " + ", ".join(missing_struct))
 
     outputs = {
         "reading_order_md": str(output_dir / "reading_order.md"),
@@ -212,6 +219,14 @@ def build_draft(
     }
     if qa:
         outputs["qa_json"] = str(output_dir / "qa.json")
+    structure = {}
+    if (output_dir / "structure.json").is_file():
+        structure = load_json(output_dir / "structure.json", optional=True) or {}
+        outputs["structure_md"] = str(output_dir / "structure.md")
+        outputs["structure_json"] = str(output_dir / "structure.json")
+        outputs["tables_json"] = str(output_dir / "tables.json")
+        outputs["formulas_json"] = str(output_dir / "formulas.json")
+        outputs["coverage_json"] = str(output_dir / "coverage.json")
 
     sources = []
     if layout:
@@ -239,6 +254,12 @@ def build_draft(
             "type": "backend",
             "detail": primary.get("backend_failures"),
         })
+    for item in (structure.get("missing_structure") or []):
+        uncertainty.append({
+            "type": "missing_structure",
+            "item": item,
+            "reason": "not recovered from the available text layer; not invented",
+        })
 
     draft = {
         "case_id": extract_case_id(case) or summary.get("case_id") or "",
@@ -263,6 +284,8 @@ def build_draft(
             "multi_column_pages": (layout or {}).get("stats", {}).get("multi_column_pages") if layout else [],
             "header_footer_count": (layout or {}).get("stats", {}).get("header_footer_count") if layout else 0,
             "section_titles": [s.get("title") for s in (layout or {}).get("sections") or []],
+            "structure_coverage": structure.get("coverage") or {},
+            "structure_missing": structure.get("missing_structure") or [],
         },
         "limits": " ".join(limits),
         "warnings": warnings,
@@ -351,6 +374,23 @@ def main() -> int:
         write_json(output_dir / "headers_footers.json", layout.get("headers_footers") or [])
         write_json(output_dir / "unreadable.json", layout.get("unreadable") or [])
         write_text(output_dir / "reading_order.md", markdown_report(layout, primary, []))
+        structure = catalog_structure(layout, extract_payload)
+        write_json(work_dir / "structure.json", structure)
+        write_json(output_dir / "structure.json", structure)
+        write_json(output_dir / "metadata.json", structure.get("metadata") or {})
+        write_json(output_dir / "tables.json", structure.get("tables") or [])
+        write_json(output_dir / "formulas.json", structure.get("formulas") or [])
+        write_json(output_dir / "captions.json", structure.get("captions") or [])
+        write_json(output_dir / "footnotes.json", structure.get("footnotes") or [])
+        write_json(output_dir / "references.json", structure.get("references") or [])
+        write_json(output_dir / "coverage.json", {
+            "coverage": structure.get("coverage"),
+            "present": structure.get("coverage_present"),
+            "total": structure.get("coverage_total"),
+            "missing": structure.get("missing_structure"),
+        })
+        write_text(output_dir / "structure.md", render_structure_md(structure))
+        write_text(work_dir / "structure.md", render_structure_md(structure))
 
     qa = answer_questions(summary.get("questions") or [], (layout or {}).get("paragraphs") or [])
     if qa:

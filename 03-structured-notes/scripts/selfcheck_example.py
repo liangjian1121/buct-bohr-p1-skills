@@ -161,6 +161,77 @@ def check_happy_path(failures: list[str]) -> None:
         else:
             ok(f"status={result.get('status')}")
 
+        # Coverage of the six required elements, method conditions, anchors, unread captions.
+        notes_text = notes_path.read_text(encoding="utf-8") if notes_path.is_file() else ""
+        for label in ("研究问题", "数据", "方法", "结果", "结论", "限制"):
+            if label not in notes_text:
+                fail(f"notes.md coverage checklist is missing {label}", failures)
+        if "方法条件台账" not in notes_text:
+            fail("notes.md is missing the method-condition ledger", failures)
+        else:
+            ok("notes.md has a coverage checklist and a condition ledger")
+        cond_path = output_dir / "conditions.json"
+        conds = []
+        if cond_path.is_file():
+            conds = json.loads(cond_path.read_text(encoding="utf-8"))
+        blob = json.dumps(conds, ensure_ascii=False) + " " + notes_text
+        for token in ("25", "0.05 M", "n = 3", "0.5 A g-1", "CR2032"):
+            if token.replace(" ", "") not in blob.replace(" ", "") and token not in blob:
+                fail(f"example conditions/notes do not retain {token!r}", failures)
+            else:
+                ok(f"retained condition token {token}")
+        # Figure/table mentions must be recorded as present, not turned into invented values.
+        if "Figure 1" not in notes_text and "figure 1" not in notes_text.lower() and "fig=1" not in notes_text.lower():
+            fail("example notes do not keep a Figure 1 mention", failures)
+        else:
+            ok("figure/table mention retained")
+        card_fields = {f.get("field"): f for f in (json.loads(card_path.read_text(encoding="utf-8")).get("fields") or [])} if card_path.is_file() else {}
+        for key in ("data", "conclusions"):
+            f = card_fields.get(key) or {}
+            if f.get("confidence") == "missing" or not (f.get("value") or f.get("anchors")):
+                fail(f"example card field {key} is missing though the sample paper states it", failures)
+            elif not f.get("anchors"):
+                fail(f"example card field {key} has no anchors", failures)
+            else:
+                ok(f"card field {key} is filled with anchors")
+        ver = result.get("self_check", {}).get("verification") or {}
+        if not ver:
+            vpath = output_dir / "verification.json"
+            if vpath.is_file():
+                ver = json.loads(vpath.read_text(encoding="utf-8"))
+        if ver.get("broken_anchors"):
+            fail(f"verification reported broken anchors: {ver.get('problems')}", failures)
+        elif ver.get("checked_anchors", 0) < 1:
+            fail("verification did not check any anchors", failures)
+        else:
+            ok(f"anchors resolved ({ver.get('checked_anchors')} checked)")
+        if ver.get("number_mismatches"):
+            fail(f"card numbers missing from evidence: {ver.get('number_mismatches')}", failures)
+        else:
+            ok("card numbers appear in evidence spans")
+        if ver.get("section_order_ok") is False:
+            fail(f"section notes do not follow the paper order: {ver.get('problems')}", failures)
+        else:
+            ok("section notes follow the paper's own order")
+        index = {}
+        for cand in (output_dir / "search_index.json", work_dir / "search_index.json"):
+            if cand.is_file():
+                index = json.loads(cand.read_text(encoding="utf-8"))
+                break
+        if int(index.get("entry_count") or 0) < 5:
+            fail(f"search_index is too thin: {index.get('entry_count')}", failures)
+        else:
+            ok(f"search index has {index.get('entry_count')} entries")
+        # Retrieval should resolve a known sample value back to an anchor.
+        import index_notes
+        hits = index_notes.search(index.get("entries") or [], "287")
+        if not hits:
+            fail("search_index did not retrieve the sample capacity 287", failures)
+        elif not (hits[0].get("anchors") or hits[0].get("text")):
+            fail(f"search hit lacks reusable payload: {hits[0]}", failures)
+        else:
+            ok("notes index can retrieve a sample value with its anchors")
+
 
 def check_empty_case(failures: list[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="notes-empty-") as tmp:
@@ -201,6 +272,87 @@ def check_empty_case(failures: list[str]) -> None:
             fail(f"empty-case unexpected exit {code}", failures)
 
 
+def check_conflict_case(failures: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="notes-conflict-") as tmp:
+        root = Path(tmp)
+        input_dir = root / "input"
+        work_dir = root / "work"
+        output_dir = root / "output"
+        input_dir.mkdir()
+        shutil.copyfile(EXAMPLES / "sample_conflict_case.json", input_dir / "case.json")
+        shutil.copyfile(EXAMPLES / "sample_conflict_task.md", input_dir / "task.md")
+        shutil.copyfile(EXAMPLES / "sample_conflict.md", input_dir / "sample_conflict.md")
+        code = run_pipeline(input_dir, work_dir, output_dir)
+        if code != 0:
+            fail(f"conflict example pipeline exited {code}", failures)
+        result = json.loads((output_dir / "result.json").read_text(encoding="utf-8"))
+        if result.get("case_id") != "example-conflict-not-official":
+            fail(f"conflict case_id was {result.get('case_id')!r}", failures)
+        else:
+            ok("conflict example case_id copied")
+        if result.get("official_placeholder") != "keep-conflict":
+            fail("conflict example dropped official_placeholder", failures)
+        else:
+            ok("conflict example official field preserved")
+        card = json.loads((output_dir / "paper_card.json").read_text(encoding="utf-8")) if (output_dir / "paper_card.json").is_file() else {}
+        notes = (output_dir / "notes.md").read_text(encoding="utf-8") if (output_dir / "notes.md").is_file() else ""
+        gaps = json.loads((output_dir / "gaps.json").read_text(encoding="utf-8")) if (output_dir / "gaps.json").is_file() else []
+        blob = json.dumps(card, ensure_ascii=False) + json.dumps(gaps, ensure_ascii=False) + notes + json.dumps(result, ensure_ascii=False)
+        if "310" not in blob or "265" not in blob:
+            fail("conflict example lost one of the two capacity values 310 / 265", failures)
+        else:
+            ok("conflict example retained both 310 and 265")
+        if "conflict" not in blob.lower():
+            fail("conflict example did not flag an unexplained numeric conflict", failures)
+        else:
+            ok("conflict example marked the unexplained capacity clash")
+
+
+def check_two_column_case(failures: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="notes-twocol-") as tmp:
+        root = Path(tmp)
+        input_dir = root / "input"
+        work_dir = root / "work"
+        output_dir = root / "output"
+        input_dir.mkdir()
+        shutil.copyfile(EXAMPLES / "sample_two_column_case.json", input_dir / "case.json")
+        shutil.copyfile(EXAMPLES / "sample_two_column_task.md", input_dir / "task.md")
+        shutil.copyfile(EXAMPLES / "sample_two_column.txt", input_dir / "sample_two_column.txt")
+        code = run_pipeline(input_dir, work_dir, output_dir)
+        if code != 0:
+            fail(f"two-column example pipeline exited {code}", failures)
+        result = json.loads((output_dir / "result.json").read_text(encoding="utf-8"))
+        if result.get("case_id") != "example-twocolumn-not-official":
+            fail(f"two-column case_id was {result.get('case_id')!r}", failures)
+        else:
+            ok("two-column example case_id copied")
+        if result.get("official_placeholder") != "keep-columns":
+            fail("two-column example dropped official_placeholder", failures)
+        else:
+            ok("two-column official field preserved")
+        notes = (output_dir / "notes.md").read_text(encoding="utf-8") if (output_dir / "notes.md").is_file() else ""
+        import re as _re
+        compact = _re.sub(r"\s+", " ", notes)
+        left_pos = compact.lower().find("research question")
+        right_pos = compact.find("91.3")
+        if left_pos < 0 or right_pos < 0:
+            fail("two-column notes lost the left-column question or the 91.3% figure", failures)
+        elif left_pos > right_pos:
+            fail("two-column notes still place the right-column 91.3% figure before the left-column research question", failures)
+        else:
+            ok("two-column notes keep left-column text before 91.3%")
+        if "Journal of Example Studies" in notes:
+            fail("two-column notes kept the running header as body text", failures)
+        else:
+            ok("two-column running header was not kept as a section")
+        for heading in ("2. Methods", "3. Results", "4. Limitations"):
+            if heading not in notes:
+                fail(f"two-column notes lost source heading {heading!r}", failures)
+        else:
+            ok("two-column notes keep Methods / Results / Limitations headings")
+
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Self-check the bundled example (not an official case)")
     parser.parse_args()
@@ -210,6 +362,8 @@ def main() -> int:
     failures: list[str] = []
     check_happy_path(failures)
     check_empty_case(failures)
+    check_conflict_case(failures)
+    check_two_column_case(failures)
     if failures:
         print(f"\n{len(failures)} self-check failure(s). This is not an official score.")
         return 1

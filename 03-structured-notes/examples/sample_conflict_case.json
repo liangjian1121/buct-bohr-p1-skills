@@ -1,0 +1,11 @@
+{
+  "case_id": "example-conflict-not-official",
+  "output_contract": {
+    "official_placeholder": "keep-conflict"
+  },
+  "materials": ["sample_conflict.md"],
+  "questions": [
+    "What 200-cycle reversible capacity does the paper report for ABC-1?"
+  ],
+  "note": "EXAMPLE ONLY. This is not an official contest case. It exists to show unexplained numeric conflict handling."
+}

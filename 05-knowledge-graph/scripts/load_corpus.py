@@ -31,8 +31,8 @@ from common import (  # noqa: E402
     write_json,
 )
 
-TEXT_KEYS = ("text", "content", "body", "paragraph", "paragraph_text", "full_text", "value")
-ID_KEYS = ("paragraph_id", "para_id", "jats_id", "jatsId", "p_id", "pid", "id")
+TEXT_KEYS = ("text", "content", "body", "paragraph", "paragraph_text", "full_text", "value", "xml_text", "jats_text", "plain", "plain_text")
+ID_KEYS = ("paragraph_id", "para_id", "jats_id", "jatsId", "p_id", "pid", "id", "xml:id", "xml_id")
 SECTION_KEYS = ("section", "section_title", "heading", "sec", "parent_section", "section_id")
 SOURCE_KEYS = ("source_id", "sourceId", "paper_id", "paperId", "doc_id", "document_id", "role")
 PAPER_LIST_KEYS = ("papers", "documents", "items", "sources", "records", "corpus", "entries", "works")
@@ -234,7 +234,7 @@ def walk_paragraphs(data: Any, default_source: str, origin: str) -> list[dict[st
             for key, val in node.items():
                 if key in {"papers", "documents", "primary", "secondary", "material", "materials"}:
                     walk(val, guess_role(key, local_source) or local_source, idx)
-                elif key in {"paragraphs", "passages", "sections", "body", "content_list", "paras", "items"}:
+                elif key in {"paragraphs", "passages", "sections", "body", "content_list", "paras", "items", "sec", "jats", "article", "back", "front", "p"}:
                     if isinstance(val, list):
                         for item in val:
                             if isinstance(item, str) and item.strip():

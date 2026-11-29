@@ -22,8 +22,8 @@ STAGES = [
     "extract_candidates.py",
     "build_graph.py",
     "align_entities.py",
-    "validate_graph.py",
     "query_graph.py",
+    "validate_graph.py",
     "export_graph.py",
 ]
 
@@ -229,7 +229,7 @@ def main() -> int:
     stage_logs.append(run_stage("prepare_workspace.py", ["--input-dir", str(input_dir), "--work-dir", str(work_dir)]))
     write_result(case_path, output_dir, make_draft(work_dir, output_dir, stage_logs, started))
 
-    for name in ("load_corpus.py", "extract_candidates.py", "build_graph.py", "align_entities.py", "validate_graph.py", "query_graph.py"):
+    for name in ("load_corpus.py", "extract_candidates.py", "build_graph.py", "align_entities.py", "query_graph.py", "validate_graph.py"):
         if not (work_dir / "corpus.json").is_file() and name != "load_corpus.py":
             # Still try; load_corpus should have run first.
             pass
