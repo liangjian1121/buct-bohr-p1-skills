@@ -12,19 +12,26 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+try:
+    SCRIPT_DIR = Path(__file__).resolve().parent
+except (NameError, TypeError, OSError):
+    SCRIPT_DIR = Path.cwd()
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from common import (  # noqa: E402
-    CONDITION_CUES,
-    collapse_ws,
-    extract_numbers,
-    find_span,
-    load_json,
-    normalize_space,
-    write_json,
-)
+_COMMON_IMPORT_ERROR = None
+try:
+    from common import (  # noqa: E402
+        CONDITION_CUES,
+        collapse_ws,
+        extract_numbers,
+        find_span,
+        load_json,
+        normalize_space,
+        write_json,
+    )
+except Exception as _imp_exc:  # noqa: BLE001
+    _COMMON_IMPORT_ERROR = _imp_exc
 
 
 def all_text_maps(documents: list[dict[str, Any]], units: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -292,6 +299,30 @@ def main() -> int:
     print(f"wrote {work_dir / 'assertions.json'} ({found}/{len(bound)} spans bound)")
     return 0
 
+def safe_main() -> int:
+    """Catch unexpected exceptions so they never escape as a bare runtime crash.
+
+    Intermediate pipeline steps still return a real exit code. Only run_pipeline.py
+    converts an existing result.json into process exit 0.
+    """
+    try:
+        return int(main() or 0)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return 1
+
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(safe_main())
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)

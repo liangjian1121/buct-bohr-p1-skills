@@ -12,12 +12,19 @@ import sys
 import tempfile
 from pathlib import Path
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+try:
+    SCRIPT_DIR = Path(__file__).resolve().parent
+except (NameError, TypeError, OSError):
+    SCRIPT_DIR = Path.cwd()
 SKILL_ROOT = SCRIPT_DIR.parent
 EXAMPLES = SKILL_ROOT / "examples"
 
 sys.path.insert(0, str(SCRIPT_DIR))
-from common import load_json  # noqa: E402
+_COMMON_IMPORT_ERROR = None
+try:
+    from common import load_json  # noqa: E402
+except Exception as _imp_exc:  # noqa: BLE001
+    _COMMON_IMPORT_ERROR = _imp_exc
 
 
 class Failure(Exception):
@@ -327,6 +334,90 @@ def check_harbor_layout() -> list[str]:
     return notes
 
 
+
+def check_import_all_scripts() -> list[str]:
+    import importlib.util
+    notes = []
+    for path in sorted(SCRIPT_DIR.glob("*.py")):
+        name = f"nano_probe_{path.stem}"
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert_true(spec is not None and spec.loader is not None, f"cannot load spec for {path.name}")
+        mod = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(mod)
+        except Exception as exc:  # noqa: BLE001
+            raise Failure(f"importing {path.name} raised {type(exc).__name__}: {exc}")
+        notes.append(f"imported {path.name}")
+    return notes
+
+
+def check_adversarial_inputs() -> list[str]:
+    notes = []
+    with tempfile.TemporaryDirectory(prefix="nano-selfcheck-adv-") as tmp:
+        root = Path(tmp)
+        # PDF-like binary without a text layer
+        input_dir, work_dir, output_dir = root / "pdf-in", root / "pdf-work", root / "pdf-out"
+        _write_case(input_dir, "example-pdf-not-official")
+        (input_dir / "synthetic.pdf").write_bytes(b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n" + b"\x00\xff" * 32)
+        run_pipeline(input_dir, work_dir, output_dir)
+        result = load_json(output_dir / "result.json")
+        assert_true((output_dir / "result.json").is_file(), "pdf-like input missing result.json")
+        assert_true(result.get("case_id") == "example-pdf-not-official", "pdf-like case_id not copied")
+        assert_true(result.get("official_placeholder") == "keep-me", "pdf-like official field lost")
+        assert_true(result.get("status") in {"failed", "partial"}, f"pdf-like unexpected status {result.get('status')!r}")
+        notes.append(f"pdf-like input status={result.get('status')}")
+
+        # case.json is a list, plus a sidecar paper
+        input_dir, work_dir, output_dir = root / "list-in", root / "list-work", root / "list-out"
+        input_dir.mkdir(parents=True)
+        (input_dir / "case.json").write_text('["not", "an", "object"]\n', encoding="utf-8")
+        (input_dir / "task.md").write_text("SYNTHETIC EXAMPLE ONLY. case.json is a list.\n", encoding="utf-8")
+        (input_dir / "sample_paper.md").write_text((EXAMPLES / "sample_paper.md").read_text(encoding="utf-8"), encoding="utf-8")
+        run_pipeline(input_dir, work_dir, output_dir)
+        result = load_json(output_dir / "result.json")
+        assert_true((output_dir / "result.json").is_file(), "list case.json missing result.json")
+        for key in ("case_id", "status", "outputs", "sources", "uncertainty", "limits"):
+            assert_true(key in result, f"list case.json result missing {key}")
+        notes.append(f"list case.json status={result.get('status')}")
+
+        # XML/JATS in a .txt suffix should still be detected by content
+        input_dir, work_dir, output_dir = root / "xmltxt-in", root / "xmltxt-work", root / "xmltxt-out"
+        _write_case(input_dir, "example-xmltxt-not-official")
+        (input_dir / "paper.txt").write_text(JATS_SYNTHETIC, encoding="utf-8")
+        run_pipeline(input_dir, work_dir, output_dir)
+        result = load_json(output_dir / "result.json")
+        assert_true(result.get("case_id") == "example-xmltxt-not-official", "xmltxt case_id not copied")
+        assertions = list((load_json(output_dir / "assertions.json") or {}).get("assertions") or [])
+        assert_true(len(assertions) >= 3, f"xml-as-txt produced too few assertions: {len(assertions)}")
+        notes.append(f"xml-as-txt assertions={len(assertions)} status={result.get('status')}")
+    return notes
+
+
+def check_scripts_invoked() -> list[str]:
+    """Import and invoke every script in a fake Harbor layout, including no-arg entry."""
+    notes = []
+    with tempfile.TemporaryDirectory(prefix="nano-selfcheck-invoke-") as tmp:
+        root = Path(tmp)
+        skill_dest = root / "app" / "submission"
+        shutil.copytree(SKILL_ROOT, skill_dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
+        input_dir, work_dir, output_dir = root / "input", root / "app" / "work", root / "app" / "output"
+        copy_example_input(input_dir)
+        # First run the pipeline so later no-arg steps have a work dir.
+        run_pipeline(input_dir, work_dir, output_dir)
+        assert_true((output_dir / "result.json").is_file(), "pre-invoke pipeline missing result.json")
+        # Invoke every script with its usual flags, and also with no args (defaults).
+        scripts_dir = skill_dest / "scripts"
+        for script in sorted(scripts_dir.glob("*.py")):
+            if script.name in {"common.py", "safe_runtime.py", "selfcheck_example.py"}:
+                continue
+            proc = subprocess.run([sys.executable, str(script)], cwd=str(root), capture_output=True, text=True)
+            assert_true(proc.returncode != -11, f"{script.name} no-args aborted with SIGSEGV")
+            # argparse may exit 2 for unexpected flags, but our defaults should avoid a crash.
+            notes.append(f"no-args {script.name} exit={proc.returncode}")
+        assert_true((output_dir / "result.json").is_file(), "result.json disappeared after no-arg script runs")
+    return notes
+
+
 def main() -> int:
     errors = []
     notes = []
@@ -339,6 +430,9 @@ def main() -> int:
         ("embedded-case", check_embedded_case),
         ("malformed-json", check_malformed_json),
         ("harbor-layout", check_harbor_layout),
+        ("import-all-scripts", check_import_all_scripts),
+        ("adversarial-inputs", check_adversarial_inputs),
+        ("scripts-invoked", check_scripts_invoked),
     ]:
         try:
             notes.extend(fn())
@@ -358,6 +452,30 @@ def main() -> int:
     print("SELF-CHECK PASSED on unofficial example data only (not an official score)")
     return 0
 
+def safe_main() -> int:
+    """Catch unexpected exceptions so they never escape as a bare runtime crash.
+
+    Intermediate pipeline steps still return a real exit code. Only run_pipeline.py
+    converts an existing result.json into process exit 0.
+    """
+    try:
+        return int(main() or 0)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return 1
+
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(safe_main())
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)

@@ -16,11 +16,18 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+try:
+    SCRIPT_DIR = Path(__file__).resolve().parent
+except (NameError, TypeError, OSError):
+    SCRIPT_DIR = Path.cwd()
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from common import language_hint, load_json, normalize_space, write_json  # noqa: E402
+_COMMON_IMPORT_ERROR = None
+try:
+    from common import language_hint, load_json, normalize_space, write_json  # noqa: E402
+except Exception as _imp_exc:  # noqa: BLE001
+    _COMMON_IMPORT_ERROR = _imp_exc
 
 TEXT_EXT = {".md", ".txt", ".tex", ".html", ".htm", ".rtf", ".csv", ".ttl"}
 XML_EXT = {".xml", ".nxml", ".jats", ".xhtml"}
@@ -558,16 +565,32 @@ def extract_file(path: Path) -> dict[str, Any]:
 def choose_materials(work_dir: Path, summary: dict[str, Any]) -> list[Path]:
     names = list(summary.get("material_files") or [])
     found = []
+    seen = set()
     for name in names:
-        p = work_dir / Path(name).name
-        if p.is_file() and p.name.lower() not in SKIP_NAMES:
-            found.append(p)
+        candidates = [work_dir / name, work_dir / Path(name).name]
+        for p in candidates:
+            try:
+                if p.is_file() and p.name.lower() not in SKIP_NAMES:
+                    key = str(p.resolve())
+                    if key not in seen:
+                        seen.add(key)
+                        found.append(p)
+                    break
+            except OSError:
+                continue
     if found:
         return found
-    # Fallback: any document-like file in the work dir.
-    for p in sorted(work_dir.iterdir()):
-        if p.is_file() and p.suffix.lower() in DOC_EXT and p.name.lower() not in SKIP_NAMES and not p.name.startswith("."):
-            found.append(p)
+    # Fallback: any document-like file in the work dir, including one subdirectory level+.
+    try:
+        iterator = work_dir.rglob("*")
+    except OSError:
+        iterator = []
+    for p in sorted(iterator):
+        try:
+            if p.is_file() and p.suffix.lower() in DOC_EXT and p.name.lower() not in SKIP_NAMES and not p.name.startswith("."):
+                found.append(p)
+        except OSError:
+            continue
     return found
 
 
@@ -602,26 +625,30 @@ def main() -> int:
     print(f"wrote {work_dir / 'document.json'} ({len(documents)} document(s))")
     return 0
 
-
 def safe_main() -> int:
+    """Catch unexpected exceptions so they never escape as a bare runtime crash.
+
+    Intermediate pipeline steps still return a real exit code. Only run_pipeline.py
+    converts an existing result.json into process exit 0.
+    """
     try:
-        return main()
-    except Exception as exc:  # noqa: BLE001
+        return int(main() or 0)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
+    except Exception:
         import traceback
         traceback.print_exc()
-        work = Path("/app/work")
-        try:
-            # Best-effort fallback if we failed before argparse.
-            write_json(work / "document.json", {
-                "documents": [],
-                "document_count": 0,
-                "readable": False,
-                "errors": [f"{type(exc).__name__}: {exc}"],
-            })
-        except Exception:
-            pass
         return 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(safe_main())
+    try:
+        raise SystemExit(safe_main())
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)

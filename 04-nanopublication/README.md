@@ -4,10 +4,10 @@
 
 ## 调用
 
-Skill 安装于 `/skills/weekly-skill`（本地开发则可直接使用本目录）。
+Skill 安装位置优先 `/app/submission`，其次 `/skills/weekly-skill`（本地开发则可直接使用本目录）。
 
 ```bash
-python "$SKILL_ROOT/scripts/run_pipeline.py \
+python "$SKILL_ROOT/scripts/run_pipeline.py" \
   --input-dir /input \
   --work-dir /app/work \
   --output-dir /app/output
@@ -51,6 +51,6 @@ Python 3 标准库。可选：poppler（`pdftotext`、`pdfinfo`）。缺工具�
 
 ## 范围与限制
 
-- 适合论文 PDF / 文本 / DOCX / HTML，以及运行时提供的 JATS/XML 或 case.json 内嵌正文：断言拆解、证据定位、来源追溯和质量检查。流水线失败时仍会写出符合契约的 result.json。
+- 适合论文 PDF / 文本 / DOCX / HTML，以及运行时提供的 JATS/XML 或 case.json 内嵌正文：断言拆解、证据定位、来源追溯和质量检查。流水线一开始就会用标准库写出符合契约的 result.json；失败时仍会留下如实的失败或部分结果，并且在已有结果文件时以退出码 0 结束。
 - 不保证扫描件、加密文档或纯图路径的完整还原。
 - 机械切分和关系映射可能有误，定稿前必须对照原文。脚本不会自动编造科学断言。

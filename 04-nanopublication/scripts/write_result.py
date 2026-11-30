@@ -11,18 +11,25 @@ import json
 import sys
 from pathlib import Path
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+try:
+    SCRIPT_DIR = Path(__file__).resolve().parent
+except (NameError, TypeError, OSError):
+    SCRIPT_DIR = Path.cwd()
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from common import (  # noqa: E402
-    STATUS_OK,
-    contract_shell,
-    extract_case_id,
-    extract_contract,
-    load_json,
-    write_json,
-)
+_COMMON_IMPORT_ERROR = None
+try:
+    from common import (  # noqa: E402
+        STATUS_OK,
+        contract_shell,
+        extract_case_id,
+        extract_contract,
+        load_json,
+        write_json,
+    )
+except Exception as _imp_exc:  # noqa: BLE001
+    _COMMON_IMPORT_ERROR = _imp_exc
 
 EXTENSION_DEFAULTS = {
     "status": "partial",
@@ -89,22 +96,33 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Write /app/output/result.json honoring official output_contract fields."
     )
-    parser.add_argument("--case", required=True, help="Path to case.json")
+    parser.add_argument("--case", default="", help="Path to case.json")
     parser.add_argument("--draft", default="", help="Path to a draft result JSON")
-    parser.add_argument("--out", required=True, help="Destination, usually /app/output/result.json")
+    parser.add_argument("--out", default="/app/output/result.json", help="Destination, usually /app/output/result.json")
     args = parser.parse_args()
 
-    case_path = Path(args.case)
+    case_path = Path(args.case) if args.case else Path("/input/case.json")
+    if not case_path.is_file():
+        alt = Path("/app/work/case.json")
+        if alt.is_file():
+            case_path = alt
     try:
-        case = load_json(case_path)
+        case = load_json(case_path, optional=True) or {}
     except FileNotFoundError:
         print(f"case.json not found: {case_path}", file=sys.stderr)
         case = {}
     except json.JSONDecodeError as exc:
         print(f"case.json is not valid JSON: {exc}", file=sys.stderr)
         case = {}
+    except Exception as exc:  # noqa: BLE001
+        print(f"case.json could not be read: {type(exc).__name__}: {exc}", file=sys.stderr)
+        case = {}
+    if not isinstance(case, dict):
+        case = {}
 
     draft = load_json(Path(args.draft), optional=True) if args.draft else {}
+    if not isinstance(draft, dict):
+        draft = {}
     result, warnings = merge(case, draft)
     out_path = Path(args.out)
     write_json(out_path, result)
@@ -113,6 +131,30 @@ def main() -> int:
         print("warning: " + w, file=sys.stderr)
     return 0
 
+def safe_main() -> int:
+    """Catch unexpected exceptions so they never escape as a bare runtime crash.
+
+    Intermediate pipeline steps still return a real exit code. Only run_pipeline.py
+    converts an existing result.json into process exit 0.
+    """
+    try:
+        return int(main() or 0)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return 1
+
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(safe_main())
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)

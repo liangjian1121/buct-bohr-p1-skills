@@ -11,11 +11,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+try:
+    SCRIPT_DIR = Path(__file__).resolve().parent
+except (NameError, TypeError, OSError):
+    SCRIPT_DIR = Path.cwd()
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from common import first_present, load_json, unique, write_json  # noqa: E402
+_COMMON_IMPORT_ERROR = None
+try:
+    from common import first_present, load_json, unique, write_json  # noqa: E402
+except Exception as _imp_exc:  # noqa: BLE001
+    _COMMON_IMPORT_ERROR = _imp_exc
 
 DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.I)
 ARXIV_RE = re.compile(r"\barXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)", re.I)
@@ -210,10 +217,18 @@ def main() -> int:
     print(f"wrote {work_dir / 'source_metadata.json'}")
     return 0
 
-
 def safe_main() -> int:
+    """Catch unexpected exceptions so they never escape as a bare runtime crash.
+
+    Intermediate pipeline steps still return a real exit code. Only run_pipeline.py
+    converts an existing result.json into process exit 0.
+    """
     try:
-        return main()
+        return int(main() or 0)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
     except Exception:
         import traceback
         traceback.print_exc()
@@ -221,4 +236,11 @@ def safe_main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(safe_main())
+    try:
+        raise SystemExit(safe_main())
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)

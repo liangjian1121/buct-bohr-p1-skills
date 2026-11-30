@@ -11,11 +11,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+try:
+    SCRIPT_DIR = Path(__file__).resolve().parent
+except (NameError, TypeError, OSError):
+    SCRIPT_DIR = Path.cwd()
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from common import collapse_ws, extract_numbers, load_json, load_relation_vocab, write_json  # noqa: E402
+_COMMON_IMPORT_ERROR = None
+try:
+    from common import collapse_ws, extract_numbers, load_json, load_relation_vocab, write_json  # noqa: E402
+except Exception as _imp_exc:  # noqa: BLE001
+    _COMMON_IMPORT_ERROR = _imp_exc
 
 OVERBROAD_ASSERT = re.compile(r"\b(all|always|never|every|prove[sd]?|proven|certainly|definitely|universal)\b", re.I)
 HEDGE_SRC = re.compile(r"\b(may|might|suggest(?:s|ed)?|appear(?:s|ed)?|possible|indicate(?:s|d)?)\b", re.I)
@@ -273,6 +280,30 @@ def main() -> int:
     print(f"wrote {work_dir / 'quality_report.json'} (flagged {len(report['flagged'])}/{len(checked)})")
     return 0
 
+def safe_main() -> int:
+    """Catch unexpected exceptions so they never escape as a bare runtime crash.
+
+    Intermediate pipeline steps still return a real exit code. Only run_pipeline.py
+    converts an existing result.json into process exit 0.
+    """
+    try:
+        return int(main() or 0)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return 1
+
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(safe_main())
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)

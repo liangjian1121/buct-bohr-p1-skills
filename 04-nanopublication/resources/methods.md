@@ -40,3 +40,9 @@
 - 标题、作者、年份、版本、DOI/PMID/PMCID/arXiv 只从案例字段、文内标签、PDF/JATS 元数据读取；缺失留空并打 `missing_source`。
 - 运行时导出 `assertions.json`、`assertions.records.json`、`assertions.md` 和 UTF-8 `assertions.ttl`。Turtle 是本地可解析序列化，不是已签名 nanopub。
 - `result.json` 先复制运行时 `output_contract` 的全部字段和 `case_id`，再补本 Skill 字段。找不到 `case_id` 就留空，不编造。
+
+## 6. 失败时的结果交付
+
+- 流水线一开始就用标准库写出符合契约的 `result.json`，不把这次写入建立在 `common` 或其他业务模块导入成功之上。
+- 中途失败会留下如实的 `failed` 或 `partial` 结果，并说明限制；不得编造断言、证据或来源。
+- `run_pipeline.py` 在已经写出 `result.json` 时以退出码 0 结束，避免评测环境把一次诚实失败误当成进程崩溃。脚本不得抛出 `RuntimeError`。

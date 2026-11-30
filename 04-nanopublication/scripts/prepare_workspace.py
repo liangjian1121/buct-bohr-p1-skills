@@ -13,11 +13,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+try:
+    SCRIPT_DIR = Path(__file__).resolve().parent
+except (NameError, TypeError, OSError):
+    SCRIPT_DIR = Path.cwd()
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from common import extract_case_id, extract_contract, now_iso, unique, write_json  # noqa: E402
+_COMMON_IMPORT_ERROR = None
+try:
+    from common import extract_case_id, extract_contract, now_iso, unique, write_json  # noqa: E402
+except Exception as _imp_exc:  # noqa: BLE001
+    _COMMON_IMPORT_ERROR = _imp_exc
 
 PATH_EXT = (
     ".md", ".txt", ".tex", ".docx", ".doc", ".pdf",
@@ -91,15 +98,26 @@ def resolve_src(raw: str, input_dir: Path) -> Path | None:
     return None
 
 
-def copy_file(src: Path, dest_dir: Path) -> Path | None:
-    if src.name.lower() in SKIP_NAMES:
+def copy_file(src: Path, dest_dir: Path, input_root: Path | None = None) -> Path | None:
+    if src.name.lower() in SKIP_NAMES or src.name.startswith("."):
         return None
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / src.name
-    if dest.exists() and dest.resolve() == src.resolve():
+    rel = Path(src.name)
+    if input_root is not None:
+        try:
+            if src.resolve().is_relative_to(input_root.resolve()):
+                rel = src.resolve().relative_to(input_root.resolve())
+        except (OSError, ValueError, AttributeError):
+            rel = Path(src.name)
+    dest = dest_dir / rel
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.exists() and dest.resolve() == src.resolve():
+            return dest
+        shutil.copy2(src, dest)
         return dest
-    shutil.copy2(src, dest)
-    return dest
+    except OSError:
+        return None
 
 
 
@@ -110,6 +128,14 @@ EMBED_KEYS = {
     "html", "xml", "jats", "markdown", "md", "paper_text", "papertext",
     "raw_text", "rawtext", "article_xml", "article_text", "input_text",
 }
+
+
+
+def rel_to_work(dest: Path, work_dir: Path) -> str:
+    try:
+        return str(dest.resolve().relative_to(work_dir.resolve()))
+    except (OSError, ValueError):
+        return dest.name
 
 
 def looks_like_embedded_document(text: str) -> bool:
@@ -195,19 +221,37 @@ def main() -> int:
     task_path = input_dir / "task.md"
     case: dict[str, Any] = {}
     if case_path.is_file():
-        copy_file(case_path, work_dir)
+        copy_file(case_path, work_dir, input_dir)
         copied.append("case.json")
         try:
-            case = json.loads(case_path.read_text(encoding="utf-8"))
+            raw = case_path.read_bytes()
+            decoded = None
+            for enc in ("utf-8-sig", "utf-8", "gb18030", "latin-1"):
+                try:
+                    decoded = raw.decode(enc)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if decoded is None:
+                decoded = raw.decode("utf-8", errors="replace")
+            loaded = json.loads(decoded)
+            if isinstance(loaded, dict):
+                case = loaded
+            else:
+                errors.append(f"case.json decoded as {type(loaded).__name__}, not an object; treating it as empty")
+                case = {}
         except json.JSONDecodeError as exc:
             errors.append(f"case.json is not valid JSON: {exc}")
+            case = {}
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"case.json could not be read: {type(exc).__name__}: {exc}")
             case = {}
     else:
         errors.append("case.json is missing from the input directory")
 
     task_text = ""
     if task_path.is_file():
-        copy_file(task_path, work_dir)
+        copy_file(task_path, work_dir, input_dir)
         copied.append("task.md")
         task_text = task_path.read_text(encoding="utf-8", errors="replace")
     else:
@@ -227,12 +271,16 @@ def main() -> int:
     seen = set()
     materials = []
     for src in input_files:
-        dest = copy_file(src, work_dir)
-        if dest and dest.name not in seen:
-            seen.add(dest.name)
-            copied.append(str(dest.name))
-            if dest.name.lower() not in {"case.json", "task.md"} | SKIP_COPY_NAMES:
-                materials.append(dest.name)
+        dest = copy_file(src, work_dir, input_dir)
+        if not dest:
+            continue
+        key = rel_to_work(dest, work_dir)
+        if key in seen:
+            continue
+        seen.add(key)
+        copied.append(key)
+        if dest.name.lower() not in {"case.json", "task.md"} | SKIP_COPY_NAMES:
+            materials.append(key)
 
     for raw in unique(discovered):
         src = resolve_src(raw, input_dir)
@@ -241,12 +289,16 @@ def main() -> int:
             if any(raw.lower().endswith(ext) for ext in PATH_EXT) or raw.startswith("/input/"):
                 missing.append(raw)
             continue
-        dest = copy_file(src, work_dir)
-        if dest and dest.name not in seen:
-            seen.add(dest.name)
-            copied.append(dest.name)
-            if dest.name.lower() not in {"case.json", "task.md"}:
-                materials.append(dest.name)
+        dest = copy_file(src, work_dir, input_dir)
+        if not dest:
+            continue
+        key = rel_to_work(dest, work_dir)
+        if key in seen:
+            continue
+        seen.add(key)
+        copied.append(key)
+        if dest.name.lower() not in {"case.json", "task.md"}:
+            materials.append(key)
 
     embedded = []
     try:
@@ -290,10 +342,18 @@ def main() -> int:
         print(w, file=sys.stderr)
     return 0
 
-
 def safe_main() -> int:
+    """Catch unexpected exceptions so they never escape as a bare runtime crash.
+
+    Intermediate pipeline steps still return a real exit code. Only run_pipeline.py
+    converts an existing result.json into process exit 0.
+    """
     try:
-        return main()
+        return int(main() or 0)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
     except Exception:
         import traceback
         traceback.print_exc()
@@ -301,4 +361,11 @@ def safe_main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(safe_main())
+    try:
+        raise SystemExit(safe_main())
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)

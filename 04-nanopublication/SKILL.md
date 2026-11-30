@@ -12,7 +12,7 @@ description: >
 
 本 Skill 只做一件事：把当前案例中的真实论文结论拆成**可独立验证、条件完整、证据可回原文、来源可追溯**的结构化断言。不要把整段摘要塞进一个“断言”字段，也不要编造原文没有的主体、数量、因果或范围。
 
-安装位置优先识别 `/app/submission`（Harbor 独立评测 ingress 的规范路径），其次 `/skills/weekly-skill`。评测时读取 `/input/case.json` 与 `/input/task.md`，在 `/app/work` 加工，最终结果写到 `/app/output`（必须包含 `result.json`）。不要提交预制答案，不要编造正式案例或分数。流水线一开始就会写 `result.json`，中途失败也会覆盖为一份仍符合契约的失败/部分结果，不得因异常而空着不交。
+安装位置优先识别 `/app/submission`（Harbor 独立评测 ingress 的规范路径），其次 `/skills/weekly-skill`。评测时读取 `/input/case.json` 与 `/input/task.md`，在 `/app/work` 加工，最终结果写到 `/app/output`（必须包含 `result.json`）。不要提交预制答案，不要编造正式案例或分数。流水线一开始就用标准库写出符合契约的 `result.json`，不依赖后续模块导入是否成功；中途失败也会覆盖为一份如实标成失败或部分完成的结果，不得因异常而空着不交。`run_pipeline.py` 在已经写出 `result.json` 时以退出码 0 结束。脚本不得抛出 `RuntimeError`；未捕获异常会被收住并记入结果。
 
 本 Skill 选择的突破方向是一条可运行的最小闭环：**断言拆解 → 最小充分证据绑定 → 来源元数据 → 质量检查 → JSON/Markdown/Turtle 导出**。它不是完整的已签名 Nanopublication.org 系统。Turtle 只在运行时写成 `/app/output/assertions.ttl` 的 UTF-8 文本，Skill 资源树中不放 `.xml`。
 

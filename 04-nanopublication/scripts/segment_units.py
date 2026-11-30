@@ -11,11 +11,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
+try:
+    SCRIPT_DIR = Path(__file__).resolve().parent
+except (NameError, TypeError, OSError):
+    SCRIPT_DIR = Path.cwd()
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from common import load_json, normalize_space, write_json  # noqa: E402
+_COMMON_IMPORT_ERROR = None
+try:
+    from common import load_json, normalize_space, write_json  # noqa: E402
+except Exception as _imp_exc:  # noqa: BLE001
+    _COMMON_IMPORT_ERROR = _imp_exc
 
 HEADING_RE = re.compile(r"^(#{1,6}\s+\S|[A-Z][A-Za-z0-9 ,;:‘'’\-()]{0,80}$)")
 SECTION_RE = re.compile(
@@ -206,6 +213,30 @@ def make_unit(unit_id: str, rec: dict[str, Any], text: str, kind: str, parent: s
         "merged_pages": rec.get("merged_pages") or ([] if page is None else [page]),
     }
 
+def safe_main() -> int:
+    """Catch unexpected exceptions so they never escape as a bare runtime crash.
+
+    Intermediate pipeline steps still return a real exit code. Only run_pipeline.py
+    converts an existing result.json into process exit 0.
+    """
+    try:
+        return int(main() or 0)
+    except SystemExit as exc:
+        if exc.code is None:
+            return 0
+        return exc.code if isinstance(exc.code, int) else 1
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return 1
+
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(safe_main())
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)
