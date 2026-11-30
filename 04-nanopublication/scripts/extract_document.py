@@ -23,7 +23,8 @@ if str(SCRIPT_DIR) not in sys.path:
 from common import language_hint, load_json, normalize_space, write_json  # noqa: E402
 
 TEXT_EXT = {".md", ".txt", ".tex", ".html", ".htm", ".rtf", ".csv", ".ttl"}
-DOC_EXT = TEXT_EXT | {".pdf", ".docx", ".doc"}
+XML_EXT = {".xml", ".nxml", ".jats", ".xhtml"}
+DOC_EXT = TEXT_EXT | XML_EXT | {".pdf", ".docx", ".doc"}
 SKIP_NAMES = {
     "case.json", "task.md", "case_summary.json", "document.json",
     "units.json", "assertions.json", "assertions.overrides.json",
@@ -218,6 +219,204 @@ def extract_pdf(path: Path) -> dict[str, Any]:
     return rec
 
 
+
+def _localname(tag: str) -> str:
+    return tag.split("}", 1)[-1] if "}" in tag else (tag or "")
+
+
+def read_text_bytes(path: Path) -> tuple[str, str]:
+    data = path.read_bytes()
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "latin-1"):
+        try:
+            text = data.decode(enc)
+            note = "" if enc in {"utf-8", "utf-8-sig"} else f"Decoded {path.name} as {enc}."
+            return text, note
+        except UnicodeDecodeError:
+            continue
+    text = data.decode("utf-8", errors="replace")
+    return text, f"File {path.name} was not valid UTF-8; invalid bytes were replaced."
+
+
+def _looks_like_html(text: str) -> bool:
+    head = (text or "").lstrip()[:400].lower()
+    return head.startswith("<!doctype html") or head.startswith("<html")
+
+
+def _looks_like_pdf(path: Path) -> bool:
+    try:
+        return path.read_bytes()[:5] == b"%PDF-"
+    except OSError:
+        return False
+
+
+def _looks_like_xml_or_jats(path: Path) -> bool:
+    try:
+        head = path.read_bytes()[:400].lstrip().lower()
+    except OSError:
+        return False
+    return (
+        head.startswith(b"<?xml")
+        or head.startswith(b"<article")
+        or head.startswith(b"<!doctype article")
+        or b"<article " in head[:200]
+    )
+
+
+def _iter_xml_elements(root: ET.Element):
+    yield root
+    for child in list(root):
+        yield from _iter_xml_elements(child)
+
+
+def _element_text(node: ET.Element) -> str:
+    return normalize_space("".join(node.itertext()))
+
+
+def extract_xml_document(path: Path) -> dict[str, Any]:
+    """Extract JATS / generic XML at runtime. Never writes .xml into the Skill tree."""
+    rec: dict[str, Any] = {
+        "path": str(path),
+        "filename": path.name,
+        "kind": "xml",
+        "pages": [],
+        "warnings": [],
+        "errors": [],
+        "pdf_meta": {},
+        "flags": {
+            "encrypted": False,
+            "likely_scan": False,
+            "empty": False,
+            "permission_limited": False,
+            "very_long": False,
+            "language_hint": "unknown",
+            "page_count": 1,
+            "ocr_attempted": False,
+        },
+    }
+    raw_text = ""
+    try:
+        raw_text, enc_note = read_text_bytes(path)
+        if enc_note:
+            rec["warnings"].append(enc_note)
+        root = ET.fromstring(raw_text)
+    except ET.ParseError as exc:
+        rec["warnings"].append(f"XML/JATS parse failed ({exc}); falling back to tag-stripped text.")
+        rec["full_text"] = strip_html(raw_text)
+        rec["pages"] = [{
+            "page": 1,
+            "text": rec["full_text"],
+            "paragraphs": paragraphs_from_text(rec["full_text"], 1),
+            "char_count": len(rec["full_text"]),
+        }]
+        rec["flags"]["empty"] = not bool(rec["full_text"].strip())
+        rec["flags"]["language_hint"] = language_hint(rec["full_text"])
+        return rec
+    except Exception as exc:  # noqa: BLE001
+        rec["errors"].append(f"cannot read XML/JATS: {exc}")
+        rec["full_text"] = ""
+        rec["flags"]["empty"] = True
+        return rec
+
+    titles: list[str] = []
+    abstracts: list[str] = []
+    paras: list[dict[str, Any]] = []
+    authors: list[str] = []
+    years: list[str] = []
+    doi = ""
+    pid = 1
+    seen_para: set[str] = set()
+    for node in _iter_xml_elements(root):
+        name = _localname(node.tag).lower()
+        if name == "article-title":
+            tx = _element_text(node)
+            if tx and tx not in titles:
+                titles.append(tx)
+        elif name == "abstract":
+            tx = _element_text(node)
+            if tx:
+                abstracts.append(tx)
+        elif name == "contrib":
+            given = family = ""
+            for child in _iter_xml_elements(node):
+                cn = _localname(child.tag).lower()
+                if cn in {"given-names", "givenname"}:
+                    given = _element_text(child)
+                elif cn == "surname":
+                    family = _element_text(child)
+            who = normalize_space(f"{given} {family}")
+            if who and who not in authors:
+                authors.append(who)
+        elif name == "year":
+            y = _element_text(node)
+            if y and y not in years:
+                years.append(y)
+        elif name == "article-id":
+            pubid = (node.attrib.get("pub-id-type") or "").lower()
+            val = _element_text(node)
+            if val and (pubid == "doi" or val.startswith("10.")):
+                doi = val
+        elif name in {"p", "paragraph"}:
+            tx = _element_text(node)
+            if tx and tx not in seen_para:
+                seen_para.add(tx)
+                attr_id = node.attrib.get("id") or f"p{pid}"
+                paras.append({"para_id": str(attr_id), "page": 1, "text": tx, "offset": 0})
+                pid += 1
+        elif name == "title":
+            # section titles; skip the article-title already captured
+            tx = _element_text(node)
+            if tx and tx not in titles and tx not in seen_para:
+                seen_para.add(tx)
+                paras.append({"para_id": f"sec{pid}", "page": 1, "text": tx, "offset": 0})
+                pid += 1
+
+    parts: list[str] = []
+    if titles:
+        parts.append("Title: " + titles[0])
+    if authors:
+        parts.append("Authors: " + "; ".join(authors))
+    if years:
+        parts.append("Year: " + years[0])
+    if doi:
+        parts.append("DOI: " + doi)
+    if abstracts:
+        parts.append("Abstract\n\n" + "\n\n".join(abstracts))
+    body = "\n\n".join(item["text"] for item in paras)
+    if body:
+        parts.append(body)
+    full = "\n\n".join(parts)
+    if not full.strip():
+        full = strip_html(ET.tostring(root, encoding="unicode"))
+        paras = paragraphs_from_text(full, 1)
+        rec["warnings"].append("XML had no JATS paragraph tags; used flattened text.")
+    rec["kind"] = "jats" if (titles or abstracts or "article" in _localname(root.tag).lower()) else "xml"
+    rec["full_text"] = full
+    rec["pages"] = [{
+        "page": 1,
+        "text": full,
+        "paragraphs": paras if paras else paragraphs_from_text(full, 1),
+        "char_count": len(full),
+    }]
+    if titles:
+        rec["pdf_meta"]["title"] = titles[0]
+    if authors:
+        rec["pdf_meta"]["author"] = "; ".join(authors)
+    if years:
+        rec["pdf_meta"]["year"] = years[0]
+    if doi:
+        rec["pdf_meta"]["doi"] = doi
+    rec["flags"]["language_hint"] = language_hint(full)
+    rec["flags"]["empty"] = not bool(full.strip())
+    rec["flags"]["very_long"] = len(full) > 200_000
+    rec["jats_meta"] = {
+        "title": titles[0] if titles else "",
+        "authors": authors,
+        "year": years[0] if years else "",
+        "doi": doi,
+    }
+    return rec
+
+
 def strip_html(text: str) -> str:
     text = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", text)
     text = re.sub(r"(?is)<br\s*/?>", "\n", text)
@@ -307,12 +506,10 @@ def extract_text_file(path: Path) -> dict[str, Any]:
             "ocr_attempted": False,
         },
     }
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        raw = path.read_text(encoding="utf-8", errors="replace")
-        rec["warnings"].append("File was not valid UTF-8; invalid bytes were replaced.")
-    if path.suffix.lower() in {".html", ".htm"}:
+    raw, enc_note = read_text_bytes(path)
+    if enc_note:
+        rec["warnings"].append(enc_note)
+    if path.suffix.lower() in {".html", ".htm"} or _looks_like_html(raw):
         raw = strip_html(raw)
     rec["full_text"] = raw
     rec["pages"] = [{
@@ -330,17 +527,32 @@ def extract_text_file(path: Path) -> dict[str, Any]:
 
 
 def extract_file(path: Path) -> dict[str, Any]:
-    suffix = path.suffix.lower()
-    if suffix == ".pdf":
-        return extract_pdf(path)
-    if suffix == ".docx":
-        return extract_docx(path)
-    if suffix == ".doc":
-        rec = extract_text_file(path)
-        rec["kind"] = "doc"
-        rec["warnings"].append("Legacy .doc is not parsed as binary Word; if this is not plain text, mark it unreadable.")
-        return rec
-    return extract_text_file(path)
+    try:
+        suffix = path.suffix.lower()
+        if suffix == ".pdf" or _looks_like_pdf(path):
+            return extract_pdf(path)
+        if suffix == ".docx":
+            return extract_docx(path)
+        if suffix in XML_EXT or _looks_like_xml_or_jats(path):
+            return extract_xml_document(path)
+        if suffix == ".doc":
+            rec = extract_text_file(path)
+            rec["kind"] = "doc"
+            rec["warnings"].append("Legacy .doc is not parsed as binary Word; if this is not plain text, mark it unreadable.")
+            return rec
+        return extract_text_file(path)
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "path": str(path),
+            "filename": path.name,
+            "kind": "unreadable",
+            "pages": [],
+            "full_text": "",
+            "warnings": [],
+            "errors": [f"{type(exc).__name__} while extracting {path.name}: {exc}"],
+            "pdf_meta": {},
+            "flags": {"empty": True, "likely_scan": False, "encrypted": False, "page_count": 0},
+        }
 
 
 def choose_materials(work_dir: Path, summary: dict[str, Any]) -> list[Path]:
@@ -391,5 +603,25 @@ def main() -> int:
     return 0
 
 
+def safe_main() -> int:
+    try:
+        return main()
+    except Exception as exc:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        work = Path("/app/work")
+        try:
+            # Best-effort fallback if we failed before argparse.
+            write_json(work / "document.json", {
+                "documents": [],
+                "document_count": 0,
+                "readable": False,
+                "errors": [f"{type(exc).__name__}: {exc}"],
+            })
+        except Exception:
+            pass
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(safe_main())

@@ -12,7 +12,7 @@ description: >
 
 本 Skill 只做一件事：把当前案例中的真实论文结论拆成**可独立验证、条件完整、证据可回原文、来源可追溯**的结构化断言。不要把整段摘要塞进一个“断言”字段，也不要编造原文没有的主体、数量、因果或范围。
 
-安装位置：`/skills/weekly-skill`。评测时读取 `/input/case.json` 与 `/input/task.md`，在 `/app/work` 加工，最终结果写到 `/app/output`（必须包含 `result.json`）。不要提交预制答案，不要编造正式案例或分数。
+安装位置优先识别 `/app/submission`（Harbor 独立评测 ingress 的规范路径），其次 `/skills/weekly-skill`。评测时读取 `/input/case.json` 与 `/input/task.md`，在 `/app/work` 加工，最终结果写到 `/app/output`（必须包含 `result.json`）。不要提交预制答案，不要编造正式案例或分数。流水线一开始就会写 `result.json`，中途失败也会覆盖为一份仍符合契约的失败/部分结果，不得因异常而空着不交。
 
 本 Skill 选择的突破方向是一条可运行的最小闭环：**断言拆解 → 最小充分证据绑定 → 来源元数据 → 质量检查 → JSON/Markdown/Turtle 导出**。它不是完整的已签名 Nanopublication.org 系统。Turtle 只在运行时写成 `/app/output/assertions.ttl` 的 UTF-8 文本，Skill 资源树中不放 `.xml`。
 
@@ -25,7 +25,14 @@ description: >
 预算有限（平台约 64 次请求、900 秒）。先跑流水线拿到候选断言和证据定位，一开始就写入 `result.json`，随后覆盖改进。
 
 ```bash
-python /skills/weekly-skill/scripts/run_pipeline.py \
+if [ -f /app/submission/scripts/run_pipeline.py ]; then
+  SKILL_ROOT=/app/submission
+elif [ -f /skills/weekly-skill/scripts/run_pipeline.py ]; then
+  SKILL_ROOT=/skills/weekly-skill
+else
+  SKILL_ROOT="$(cd "$(dirname "$0")" && pwd)"
+fi
+python "$SKILL_ROOT/scripts/run_pipeline.py" \
   --input-dir /input \
   --work-dir /app/work \
   --output-dir /app/output
@@ -34,7 +41,7 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 也可分步执行：
 
 1. `scripts/prepare_workspace.py`：把 `/input` 中已有文件复制到 `/app/work`，记录 `case_id` 和 `output_contract`。不修改 `/input`，不编造缺失文件。
-2. `scripts/extract_document.py`：从 PDF / DOCX / 文本抽取正文，并尽量保留页码与段落。扫描件、加密件、超长文会记入警告。没有文本层时不得补造正文；若平台提供 OCR，使用后必须标明文本来自 OCR。
+2. `scripts/extract_document.py`：从 PDF / DOCX / 文本 / HTML / 运行时提供的 JATS 或 XML 抽取正文，并尽量保留页码、段落 id。若 `case.json` 内嵌了长文本或 XML，`prepare_workspace.py` 会把它写成工作文件再抽取。扫描件、加密件、超长文会记入警告。没有文本层时不得补造正文；若平台提供 OCR，使用后必须标明文本来自 OCR。Skill 资源树本身不存放 `.xml`。
 3. `scripts/extract_source_meta.py`：从案例字段、文内标签和 PDF 信息中收集标题、作者、年份、版本和 doi/pmid/pmcid/arxiv 等标识符。找不到就留空，不要编造。
 4. `scripts/segment_units.py`：切成带定位的段落/句子单元（`U001`…），并尝试合并跨页未结束的句子。
 5. `scripts/split_assertions.py`：把复合句拆成候选原子断言，前置条件（如温度、剂量、in vitro）会尽量带到每一条。脚本只改写原文措辞到“独立成句”所需的最小程度，不得新增事实。
@@ -43,14 +50,14 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 8. 审阅 `/app/work/assertions.json` 与 `/app/output/quality_report.json`。修正后把审定稿存为 `/app/work/assertions.overrides.json`（或任意 JSON），再运行：
 
 ```bash
-python /skills/weekly-skill/scripts/split_assertions.py \
+python "$SKILL_ROOT/scripts/split_assertions.py" \
   --work-dir /app/work \
   --overrides /app/work/assertions.overrides.json
-python /skills/weekly-skill/scripts/bind_evidence.py --work-dir /app/work
-python /skills/weekly-skill/scripts/quality_check.py --work-dir /app/work
-python /skills/weekly-skill/scripts/export_structures.py \
+python "$SKILL_ROOT/scripts/bind_evidence.py" --work-dir /app/work
+python "$SKILL_ROOT/scripts/quality_check.py" --work-dir /app/work
+python "$SKILL_ROOT/scripts/export_structures.py" \
   --work-dir /app/work --output-dir /app/output --case /input/case.json
-python /skills/weekly-skill/scripts/write_result.py \
+python "$SKILL_ROOT/scripts/write_result.py" \
   --case /input/case.json \
   --draft /app/work/result.draft.json \
   --out /app/output/result.json
@@ -58,7 +65,7 @@ python /skills/weekly-skill/scripts/write_result.py \
 
 也可在保存 overrides 后重新运行 `run_pipeline.py --overrides /app/work/assertions.overrides.json`。
 
-详细口径见 `resources/split_rules.md`、`resources/evidence_rules.md`、`resources/quality_rules.md` 与 `resources/field_dictionary.md`。关系类型使用 `resources/relation_vocabulary.json` 中的 Skill 内部词表，不是官方本体。
+详细口径见 `resources/split_rules.md`、`resources/evidence_rules.md`、`resources/quality_rules.md`、`resources/field_dictionary.md` 与 `resources/methods.md`。关系类型使用 `resources/relation_vocabulary.json` 中的 Skill 内部词表，不是官方本体。
 
 
 ## 定稿核对清单（必须实际执行）
@@ -122,7 +129,9 @@ python /skills/weekly-skill/scripts/write_result.py \
 
 | 情况 | 处理 |
 |------|------|
-| 缺少 `case.json` 或材料 | `status=failed`，说明缺什么；不编造案例内容 |
+| 缺少 `case.json` 或材料 | `status=failed`，说明缺什么；仍写出包含全部契约字段的 `result.json`；不编造案例内容 |
+| `case.json` 不是合法 JSON | 记入 `errors`，`status=failed`，保留能解析的部分，不中断到没有结果文件 |
+| 输入是 JATS/XML 或内嵌在 `case.json` 中的正文 | 按原文抽取段落与来源元数据；解析失败则记录限制，不编造正文 |
 | 扫描件无文本层 / 加密 PDF | 记录限制；能 OCR 则标明来源，否则不要补造正文 |
 | 断言找不到支撑片段 | `sufficiency=not_found`，列入 `uncertainty`，不要借用无关句子 |
 | 证据跨图或只有题注 | 写 locator 和图号，必要时 `partial` |
@@ -132,7 +141,7 @@ python /skills/weekly-skill/scripts/write_result.py \
 
 ## 范围与限制
 
-- 适合有文本层的论文段落：拆断言、绑定最小证据、记录来源并做机械质检。
+- 适合有文本层的论文段落（含 PDF、DOCX、纯文本、HTML，以及运行时提供的 JATS/XML 或 `case.json` 内嵌正文）：拆断言、绑定最小证据、记录来源并做机械质检。
 - 启发式切分可能误切或漏切，定稿前必须对照原文。脚本不会编造科学结论。
 - 受控关系词表是 Skill 内部约定，映射可能不完整；不确定时保留原文措辞并降低置信度。
 - 不生成已签名、带 trusty URI 的官方 Nanopublication 对象，也不把示例输出当作正式案例答案。

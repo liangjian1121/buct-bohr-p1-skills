@@ -129,6 +129,12 @@ def from_text(text: str, pdf_meta: dict[str, Any] | None = None) -> dict[str, An
     if pdf_meta.get("author") and not found["authors"]:
         found["authors"] = as_list(pdf_meta.get("author"))
         found["derived_from"].append("pdfinfo_author")
+    if pdf_meta.get("year") and not found["year"]:
+        found["year"] = str(pdf_meta["year"]).strip()
+        found["derived_from"].append("document_year")
+    if pdf_meta.get("doi") and not found["identifiers"]["doi"]:
+        found["identifiers"]["doi"] = str(pdf_meta["doi"]).strip()
+        found["derived_from"].append("document_doi")
     return found
 
 
@@ -170,7 +176,13 @@ def main() -> int:
 
     meta = merge_meta(from_case(case), {})
     for doc in documents:
-        extra = from_text(doc.get("full_text") or "", doc.get("pdf_meta") or {})
+        pdf_meta = dict(doc.get("pdf_meta") or {})
+        jats = doc.get("jats_meta") if isinstance(doc.get("jats_meta"), dict) else {}
+        for src_key, dst_key in (("title", "title"), ("authors", "author"), ("year", "year"), ("doi", "doi")):
+            if jats.get(src_key) and not pdf_meta.get(dst_key):
+                val = jats.get(src_key)
+                pdf_meta[dst_key] = "; ".join(val) if isinstance(val, list) else val
+        extra = from_text(doc.get("full_text") or "", pdf_meta)
         meta = merge_meta(meta, extra)
         if doc.get("filename"):
             meta["source_files"].append({
@@ -199,5 +211,14 @@ def main() -> int:
     return 0
 
 
+def safe_main() -> int:
+    try:
+        return main()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(safe_main())

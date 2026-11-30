@@ -53,7 +53,13 @@ def load_json(path: Path, optional: bool = False) -> Any:
         if optional:
             return {}
         raise FileNotFoundError(path)
-    return json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_text(encoding="utf-8-sig", errors="replace")
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        if optional:
+            return {}
+        raise
 
 
 def write_json(path: Path, obj: Any) -> None:

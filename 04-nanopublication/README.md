@@ -7,7 +7,7 @@
 Skill 安装于 `/skills/weekly-skill`（本地开发则可直接使用本目录）。
 
 ```bash
-python /skills/weekly-skill/scripts/run_pipeline.py \
+python "$SKILL_ROOT/scripts/run_pipeline.py \
   --input-dir /input \
   --work-dir /app/work \
   --output-dir /app/output
@@ -18,14 +18,14 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 复核后如需改断言，将审定稿保存再绑定：
 
 ```bash
-python /skills/weekly-skill/scripts/split_assertions.py \
+python "$SKILL_ROOT/scripts/split_assertions.py" \
   --work-dir /app/work \
   --overrides /app/work/assertions.overrides.json
-python /skills/weekly-skill/scripts/bind_evidence.py --work-dir /app/work
-python /skills/weekly-skill/scripts/quality_check.py --work-dir /app/work
-python /skills/weekly-skill/scripts/export_structures.py \
+python "$SKILL_ROOT/scripts/bind_evidence.py" --work-dir /app/work
+python "$SKILL_ROOT/scripts/quality_check.py" --work-dir /app/work
+python "$SKILL_ROOT/scripts/export_structures.py" \
   --work-dir /app/work --output-dir /app/output --case /input/case.json
-python /skills/weekly-skill/scripts/write_result.py \
+python "$SKILL_ROOT/scripts/write_result.py" \
   --case /input/case.json --draft /app/work/result.draft.json \
   --out /app/output/result.json
 ```
@@ -34,7 +34,7 @@ python /skills/weekly-skill/scripts/write_result.py \
 
 - `SKILL.md`：给 Agent 的用途、流程、契约和异常处理
 - `scripts/`：准备输入、抽文本、抽来源元数据、切单元、拆断言、绑定证据、质检、导出、写结果、本地自检
-- `resources/field_dictionary.md`、`resources/split_rules.md`、`resources/evidence_rules.md`、`resources/quality_rules.md`、`resources/relation_vocabulary.json`
+- `resources/field_dictionary.md`、`resources/split_rules.md`、`resources/evidence_rules.md`、`resources/quality_rules.md`、`resources/methods.md`、`resources/relation_vocabulary.json`
 - `examples/`：自撰示例和约 20 条可复用样例断言，仅演示接口，不是正式案例
 
 ## 本地自检
@@ -43,7 +43,7 @@ python /skills/weekly-skill/scripts/write_result.py \
 python scripts/selfcheck_example.py
 ```
 
-自检只覆盖示例短文、示例正/误断言和空输入，通过与否都不是赛事成绩。
+自检覆盖示例短文、示例正/误断言、空输入，以及（在临时目录中生成的）合成 JATS、内嵌正文、残缺 JSON 和模拟 `/app/submission` 安装。通过与否都不是赛事成绩。
 
 ## 依赖
 
@@ -51,6 +51,6 @@ Python 3 标准库。可选：poppler（`pdftotext`、`pdfinfo`）。缺工具�
 
 ## 范围与限制
 
-- 适合论文 PDF / 文本 / DOCX 的断言拆解、证据定位、来源追溯和质量检查。
+- 适合论文 PDF / 文本 / DOCX / HTML，以及运行时提供的 JATS/XML 或 case.json 内嵌正文：断言拆解、证据定位、来源追溯和质量检查。流水线失败时仍会写出符合契约的 result.json。
 - 不保证扫描件、加密文档或纯图路径的完整还原。
 - 机械切分和关系映射可能有误，定稿前必须对照原文。脚本不会自动编造科学断言。

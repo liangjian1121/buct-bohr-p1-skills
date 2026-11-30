@@ -21,7 +21,8 @@ from common import extract_case_id, extract_contract, now_iso, unique, write_jso
 
 PATH_EXT = (
     ".md", ".txt", ".tex", ".docx", ".doc", ".pdf",
-    ".json", ".yaml", ".yml", ".csv", ".html", ".htm", ".rtf", ".ttl", ".csv",
+    ".json", ".yaml", ".yml", ".csv", ".html", ".htm", ".rtf", ".ttl",
+    ".xml", ".nxml", ".jats", ".xhtml",
 )
 PATH_RE = re.compile(
     r"(?:/input/|/app/|/skills/|[A-Za-z0-9_./-]+(?:%s))" % "|".join(re.escape(e) for e in PATH_EXT)
@@ -101,6 +102,80 @@ def copy_file(src: Path, dest_dir: Path) -> Path | None:
     return dest
 
 
+
+EMBED_KEYS = {
+    "paper", "papers", "text", "content", "body", "abstract", "material",
+    "materials", "document", "documents", "full_text", "fulltext", "article",
+    "passage", "passages", "paragraph", "paragraphs", "source_text", "sourcetext",
+    "html", "xml", "jats", "markdown", "md", "paper_text", "papertext",
+    "raw_text", "rawtext", "article_xml", "article_text", "input_text",
+}
+
+
+def looks_like_embedded_document(text: str) -> bool:
+    s = (text or "").strip()
+    if len(s) < 120:
+        return False
+    if s.startswith(("/", "./")) and "\n" not in s and len(s) < 400:
+        return False
+    if s.lower().startswith("http://") or s.lower().startswith("https://"):
+        if "\n" not in s and len(s) < 500:
+            return False
+    return (
+        "\n" in s
+        or "。" in s
+        or ". " in s
+        or s.lstrip().startswith("<?xml")
+        or s.lstrip().startswith("<article")
+        or "abstract" in s.lower()
+    )
+
+
+def harvest_embedded(case: Any, work_dir: Path) -> list[str]:
+    """Copy long document-like strings out of case.json into work files.
+
+    The written files contain only the original field text. Provenance is recorded
+    in case_summary.json. Nothing is invented.
+    """
+    written: list[str] = []
+    counter = 0
+
+    def write_blob(key: str, text: str) -> None:
+        nonlocal counter
+        if not looks_like_embedded_document(text):
+            return
+        counter += 1
+        raw = text.lstrip()
+        if raw.startswith("<?xml") or raw.startswith("<article") or raw.startswith("<!DOCTYPE article"):
+            name = f"embedded_from_case_{counter}.nxml"
+        else:
+            name = f"embedded_from_case_{counter}.txt"
+        dest = work_dir / name
+        if not text.endswith("\n"):
+            text = text + "\n"
+        dest.write_text(text, encoding="utf-8")
+        written.append(name)
+
+    def walk(obj: Any, parent_key: str = "") -> None:
+        if isinstance(obj, str):
+            key_l = parent_key.lower()
+            if key_l in EMBED_KEYS or looks_like_embedded_document(obj):
+                if key_l in EMBED_KEYS or len(obj) >= 240:
+                    write_blob(parent_key or "text", obj)
+            return
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                walk(v, str(k))
+            return
+        if isinstance(obj, list):
+            for item in obj:
+                walk(item, parent_key)
+
+    if isinstance(case, dict):
+        walk(case)
+    return written
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Copy runtime inputs into the work directory.")
     parser.add_argument("--input-dir", default="/input")
@@ -173,6 +248,18 @@ def main() -> int:
             if dest.name.lower() not in {"case.json", "task.md"}:
                 materials.append(dest.name)
 
+    embedded = []
+    try:
+        embedded = harvest_embedded(case, work_dir)
+    except Exception as exc:  # noqa: BLE001
+        warnings.append(f"embedded case text could not be harvested: {exc}")
+        embedded = []
+    for name in embedded:
+        if name not in seen:
+            seen.add(name)
+            copied.append(name)
+            materials.append(name)
+
     case_id = extract_case_id(case)
     contract, contract_key = extract_contract(case)
     summary = {
@@ -187,6 +274,7 @@ def main() -> int:
         "output_contract_keys": list(contract.keys()) if isinstance(contract, dict) else contract if isinstance(contract, list) else None,
         "copied_files": unique(copied),
         "material_files": unique(materials),
+        "embedded_from_case": unique(embedded),
         "missing_references": unique(missing),
         "warnings": warnings,
         "errors": errors,
@@ -203,5 +291,14 @@ def main() -> int:
     return 0
 
 
+def safe_main() -> int:
+    try:
+        return main()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(safe_main())

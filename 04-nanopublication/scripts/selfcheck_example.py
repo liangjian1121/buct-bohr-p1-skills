@@ -190,6 +190,143 @@ def check_empty_input() -> list[str]:
     return notes
 
 
+
+JATS_SYNTHETIC = """<?xml version="1.0" encoding="UTF-8"?>
+<article xmlns:xlink="http://www.w3.org/1999/xlink">
+  <front>
+    <article-meta>
+      <title-group>
+        <article-title>Synthetic JATS Example on Compound Z Inhibition of Enzyme Y</article-title>
+      </title-group>
+      <contrib-group>
+        <contrib contrib-type="author"><name><surname>Demo</surname><given-names>Ada</given-names></name></contrib>
+        <contrib contrib-type="author"><name><surname>Example</surname><given-names>Ben</given-names></name></contrib>
+      </contrib-group>
+      <pub-date><year>2021</year></pub-date>
+      <article-id pub-id-type="doi">10.0000/example.jats.not-official</article-id>
+    </article-meta>
+  </front>
+  <body>
+    <sec>
+      <title>Results</title>
+      <p id="p1">In a cell-free assay, Compound Z inhibited Enzyme Y by 18% at 1 μM and by 42% at 10 μM.</p>
+      <p id="p2">The same assay did not detect inhibition of Enzyme W. In vivo efficacy was not reported.</p>
+      <p id="p3">These data may suggest selectivity for Enzyme Y under the stated in-vitro conditions, but do not establish clinical effectiveness.</p>
+    </sec>
+  </body>
+</article>
+"""
+
+
+def _write_case(input_dir: Path, case_id: str, extra: dict | None = None, task: str = "") -> None:
+    import json
+    payload = {
+        "case_id": case_id,
+        "output_contract": {"official_placeholder": "keep-me"},
+        "note": "SYNTHETIC EXAMPLE ONLY. Not an official contest case.",
+    }
+    if extra:
+        payload.update(extra)
+    input_dir.mkdir(parents=True, exist_ok=True)
+    (input_dir / "case.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (input_dir / "task.md").write_text(
+        task or "SYNTHETIC EXAMPLE ONLY. Split assertions and bind evidence. Do not treat as official.\n",
+        encoding="utf-8",
+    )
+
+
+def check_jats_input() -> list[str]:
+    notes = []
+    with tempfile.TemporaryDirectory(prefix="nano-selfcheck-jats-") as tmp:
+        root = Path(tmp)
+        input_dir, work_dir, output_dir = root / "input", root / "work", root / "out"
+        _write_case(input_dir, "example-jats-not-official")
+        (input_dir / "synthetic_paper.nxml").write_text(JATS_SYNTHETIC, encoding="utf-8")
+        run_pipeline(input_dir, work_dir, output_dir)
+        result = load_json(output_dir / "result.json")
+        assert_true(result.get("case_id") == "example-jats-not-official", "JATS case_id not copied")
+        assert_true(result.get("official_placeholder") == "keep-me", "JATS official field lost")
+        assert_true((output_dir / "result.json").is_file(), "JATS run missing result.json")
+        source = load_json(output_dir / "source_metadata.json")
+        assert_true("Compound Z" in (source.get("title") or ""), f"JATS title missing: {source.get('title')!r}")
+        assert_true(any("Demo" in a or "Ada" in a for a in (source.get("authors") or [])), f"JATS authors missing: {source.get('authors')!r}")
+        assert_true(str(source.get("year")) == "2021", f"JATS year missing: {source.get('year')!r}")
+        assert_true((source.get("identifiers") or {}).get("doi") == "10.0000/example.jats.not-official", f"JATS doi missing: {source.get('identifiers')}")
+        assertions = list((load_json(output_dir / "assertions.json") or {}).get("assertions") or [])
+        assert_true(len(assertions) >= 3, f"JATS produced too few assertions: {len(assertions)}")
+        texts = " ".join(a.get("text") or "" for a in assertions)
+        assert_true("18%" in texts and "1 μM" in texts, "JATS 1 μM / 18% claim not split")
+        notes.append(f"synthetic JATS: {len(assertions)} candidates, status={result.get('status')}")
+    return notes
+
+
+def check_embedded_case() -> list[str]:
+    notes = []
+    paper = (EXAMPLES / "sample_paper.md").read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory(prefix="nano-selfcheck-embed-") as tmp:
+        root = Path(tmp)
+        input_dir, work_dir, output_dir = root / "input", root / "work", root / "out"
+        _write_case(input_dir, "example-embedded-not-official", extra={"paper": paper, "title": "Inhibition of Enzyme Y by Compound X"})
+        run_pipeline(input_dir, work_dir, output_dir)
+        result = load_json(output_dir / "result.json")
+        assert_true(result.get("case_id") == "example-embedded-not-official", "embedded case_id not copied")
+        assert_true(result.get("official_placeholder") == "keep-me", "embedded official field lost")
+        assertions = list((load_json(output_dir / "assertions.json") or {}).get("assertions") or [])
+        assert_true(len(assertions) >= 5, f"embedded case produced too few assertions: {len(assertions)}")
+        notes.append(f"embedded case.json text: {len(assertions)} candidates, status={result.get('status')}")
+    return notes
+
+
+def check_malformed_json() -> list[str]:
+    notes = []
+    with tempfile.TemporaryDirectory(prefix="nano-selfcheck-badjson-") as tmp:
+        root = Path(tmp)
+        input_dir, work_dir, output_dir = root / "input", root / "work", root / "out"
+        input_dir.mkdir(parents=True)
+        (input_dir / "case.json").write_text("{ this is not json but we still need result.json\n", encoding="utf-8")
+        (input_dir / "task.md").write_text("SYNTHETIC EXAMPLE ONLY. Malformed case.json.\n", encoding="utf-8")
+        run_pipeline(input_dir, work_dir, output_dir)
+        assert_true((output_dir / "result.json").is_file(), "malformed case.json did not yield result.json")
+        result = load_json(output_dir / "result.json")
+        assert_true(result.get("status") in {"failed", "partial"}, f"malformed JSON unexpected status {result.get('status')!r}")
+        for key in ("case_id", "outputs", "sources", "uncertainty", "change_records", "limits"):
+            assert_true(key in result, f"malformed JSON result missing {key}")
+        notes.append(f"malformed case.json still wrote result.json status={result.get('status')}")
+    return notes
+
+
+def check_harbor_layout() -> list[str]:
+    """Install the skill at a fake /app/submission and run against the unofficial example."""
+    notes = []
+    with tempfile.TemporaryDirectory(prefix="nano-selfcheck-harbor-") as tmp:
+        root = Path(tmp)
+        skill_dest = root / "app" / "submission"
+        shutil.copytree(SKILL_ROOT, skill_dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
+        input_dir, work_dir, output_dir = root / "input", root / "app" / "work", root / "app" / "output"
+        copy_example_input(input_dir)
+        cmd = [
+            sys.executable,
+            str(skill_dest / "scripts" / "run_pipeline.py"),
+            "--input-dir", str(input_dir),
+            "--work-dir", str(work_dir),
+            "--output-dir", str(output_dir),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise Failure(
+                "harbor-layout pipeline failed:\nSTDOUT:\n"
+                + proc.stdout[-4000:]
+                + "\nSTDERR:\n"
+                + proc.stderr[-4000:]
+            )
+        result = load_json(output_dir / "result.json")
+        assert_true(result.get("case_id") == "example-not-official", "harbor-layout case_id not copied")
+        assert_true(result.get("official_placeholder") == "keep-me", "harbor-layout official field lost")
+        assert_true((output_dir / "assertions.json").is_file(), "harbor-layout missing assertions.json")
+        notes.append(f"fake /app/submission layout status={result.get('status')}")
+    return notes
+
+
 def main() -> int:
     errors = []
     notes = []
@@ -198,6 +335,10 @@ def main() -> int:
         ("good-overrides", check_good_overrides),
         ("bad-overrides", check_bad_overrides),
         ("empty-input", check_empty_input),
+        ("jats-input", check_jats_input),
+        ("embedded-case", check_embedded_case),
+        ("malformed-json", check_malformed_json),
+        ("harbor-layout", check_harbor_layout),
     ]:
         try:
             notes.extend(fn())
