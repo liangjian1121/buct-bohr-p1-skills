@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 SKILL_ROOT = SCRIPT_DIR.parent
 EXAMPLES = SKILL_ROOT / "examples"
 
@@ -120,11 +122,23 @@ def check_pipeline_skeleton(failures: list[str], work_dir: Path, output_dir: Pat
     if len(units) < 10:
         fail(f"expected at least 10 units from the sample paper, got {len(units)}", failures)
     types = {u.get("type") for u in units}
-    for typ in ("title", "heading", "abstract", "body", "caption", "formula"):
+    for typ in ("title", "heading", "abstract", "body", "caption", "formula", "conclusion"):
         if typ not in types:
             fail(f"missing unit type {typ}", failures)
         else:
             ok(f"unit type {typ} present")
+    spanned = [u for u in units if u.get("source_span")]
+    if len(spanned) < len(units):
+        fail(f"source_span missing on {len(units) - len(spanned)} unit(s)", failures)
+    else:
+        ok("every unit has a source_span locator")
+    if not any((u.get("source_span") or {}).get("para_ids") for u in units):
+        fail("source_span has no para_ids", failures)
+    briefs = (output_dir / "unit_briefs.md").read_text(encoding="utf-8") if (output_dir / "unit_briefs.md").is_file() else ""
+    if "U001" not in briefs or ("需原样保留" not in briefs and "语气线索" not in briefs):
+        fail("unit_briefs.md does not carry unit ids and cue/preserve notes", failures)
+    else:
+        ok("unit_briefs.md lists units and preserve notes")
     sources = " \n ".join(u.get("source") or "" for u in units)
     for needle in (
         "Visible-Light-Driven Photocatalysis",
@@ -177,6 +191,14 @@ def check_pipeline_skeleton(failures: list[str], work_dir: Path, output_dir: Pat
         fail("bilingual.md dropped the sample limitation sentence", failures)
     else:
         ok("bilingual.md retains the uninvestigated-stability sentence")
+    if "定位:" not in bilingual:
+        fail("bilingual.md is missing source locators", failures)
+    else:
+        ok("bilingual.md includes source locators")
+    if "about 2.7 eV" in bilingual and "hedge" not in bilingual:
+        fail("bilingual.md did not flag the 'about 2.7 eV' hedge", failures)
+    elif "hedge" in bilingual:
+        ok("bilingual.md flags numeric hedges")
     return units
 
 
@@ -206,6 +228,7 @@ def check_happy_and_verifier(failures: list[str]) -> None:
         ])
         if code != 0:
             fail(f"apply_translations exited {code} on the good example", failures)
+        run("restore_fidelity.py", ["--work-dir", str(work_dir), "--output-dir", str(output_dir)])
         run("verify_translation.py", ["--work-dir", str(work_dir), "--output-dir", str(output_dir)])
         ver = load(output_dir / "verification.json")
         if ver.get("error_count") != 0:
@@ -216,6 +239,11 @@ def check_happy_and_verifier(failures: list[str]) -> None:
             fail(f"good example still has pending units: {ver.get('coverage')}", failures)
         else:
             ok("good example covers every sample unit")
+        by_type = (ver.get("coverage") or {}).get("by_type") or {}
+        if "conclusion" not in by_type:
+            fail(f"verifier coverage is missing conclusion units: {by_type}", failures)
+        else:
+            ok("verifier coverage includes conclusion units")
 
         # Term lock must be mechanically enforced, not only described.
         alignment = load(work_dir / "alignment.json")
@@ -246,6 +274,37 @@ def check_happy_and_verifier(failures: list[str]) -> None:
         ver = load(output_dir / "verification.json")
         if ver.get("error_count") != 0:
             fail(f"after enforcement, verification should be clean, got {ver.get('issues')}", failures)
+
+        # Mechanical restore: drop a citation and a unit, then put them back.
+        alignment = load(work_dir / "alignment.json")
+        restored_fixture = False
+        for u in alignment.get("units") or []:
+            tgt = u.get("target") or ""
+            if "[3,4]" in tgt and "μmol" in tgt:
+                u["target"] = tgt.replace("[3,4]", "").replace("μmol h-1", "").replace("µmol h-1", "")
+                restored_fixture = True
+                break
+        if not restored_fixture:
+            fail("could not construct a dropped citation/unit fixture for restore_fidelity", failures)
+        else:
+            (work_dir / "alignment.json").write_text(json.dumps(alignment, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            code = run("restore_fidelity.py", ["--work-dir", str(work_dir), "--output-dir", str(output_dir)])
+            if code != 0:
+                fail(f"restore_fidelity exited {code}", failures)
+            restored = load(work_dir / "alignment.json")
+            hit = None
+            for u in restored.get("units") or []:
+                if u.get("unit_id") == "U007" or "[3,4]" in (u.get("source") or ""):
+                    if "[3,4]" in (u.get("target") or "") and ("μmol" in (u.get("target") or "") or "µmol" in (u.get("target") or "")):
+                        hit = u
+                        break
+            if hit is None:
+                fail("restore_fidelity did not put back the dropped citation and unit", failures)
+            else:
+                ok("restore_fidelity restored a dropped citation and unit")
+            report = load(output_dir / "fidelity_restore.json")
+            if not (report.get("change_count") or 0):
+                fail(f"fidelity restore report recorded no changes: {report}", failures)
 
         # Bad translations in a fresh copy of the skeleton (re-apply on current alignment sources).
         # First restore empty targets except formulas by re-running draft? Current alignment has good
@@ -306,8 +365,140 @@ def check_empty_case(failures: list[str]) -> None:
             fail("empty-case result lacks limits", failures)
         else:
             ok("empty-case recorded limits")
-        if code not in {0, 1}:
-            fail(f"empty-case unexpected exit {code}", failures)
+        if code != 0:
+            fail(f"empty-case should exit 0 once result.json exists, got {code}", failures)
+        else:
+            ok("empty-case exited 0 after writing result.json")
+
+
+def check_malformed_and_missing(failures: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="trans-badcase-") as tmp:
+        root = Path(tmp)
+        input_dir, work_dir, output_dir = root / "input", root / "work", root / "output"
+        input_dir.mkdir()
+        (input_dir / "case.json").write_text("{this is not json", encoding="utf-8")
+        (input_dir / "task.md").write_text("示例：损坏的 case.json（不是正式案例）。\n", encoding="utf-8")
+        code = run("run_pipeline.py", ["--input-dir", str(input_dir), "--work-dir", str(work_dir), "--output-dir", str(output_dir)])
+        result_path = output_dir / "result.json"
+        if not result_path.is_file():
+            fail("malformed case.json run did not write result.json", failures)
+            return
+        result = load(result_path)
+        if result.get("status") not in {"failed", "partial"}:
+            fail(f"malformed case should be failed or partial, got {result.get('status')!r}", failures)
+        else:
+            ok(f"malformed-case status={result.get('status')}")
+        if code != 0:
+            fail(f"malformed case should exit 0 once result.json exists, got {code}", failures)
+        else:
+            ok("malformed-case exited 0 after writing result.json")
+
+    with tempfile.TemporaryDirectory(prefix="trans-missing-") as tmp:
+        root = Path(tmp)
+        input_dir, work_dir, output_dir = root / "input", root / "work", root / "output"
+        input_dir.mkdir()
+        case = {
+            "case_id": "example-missing-source-not-official",
+            "paper": "does-not-exist.pdf",
+            "output_contract": {"official_placeholder": "keep-missing", "case_id": ""},
+        }
+        (input_dir / "case.json").write_text(json.dumps(case, ensure_ascii=False), encoding="utf-8")
+        (input_dir / "task.md").write_text("请翻译 `does-not-exist.pdf`（示例缺失源文件，不是正式案例）。\n", encoding="utf-8")
+        code = run("run_pipeline.py", ["--input-dir", str(input_dir), "--work-dir", str(work_dir), "--output-dir", str(output_dir)])
+        result = load(output_dir / "result.json") if (output_dir / "result.json").is_file() else {}
+        if not result:
+            fail("missing-source run did not write result.json", failures)
+            return
+        if result.get("case_id") != "example-missing-source-not-official":
+            fail(f"missing-source case_id was {result.get('case_id')!r}", failures)
+        else:
+            ok("missing-source case_id copied")
+        if result.get("official_placeholder") != "keep-missing":
+            fail("missing-source dropped official_placeholder", failures)
+        if result.get("status") not in {"failed", "partial"}:
+            fail(f"missing source should be failed or partial, got {result.get('status')!r}", failures)
+        else:
+            ok(f"missing-source status={result.get('status')}")
+        limits = str(result.get("limits") or "") + " " + " ".join(str(x) for x in (result.get("errors") or []))
+        if "does-not-exist.pdf" not in json.dumps(result, ensure_ascii=False) and "missing" not in limits.lower() and not result.get("gaps"):
+            # prepare_workspace records missing paths; limits or missing list should surface
+            summary = {}
+            # still ok if limits mention no units
+            if "no translation units" not in limits.lower() and "no extractable" not in limits.lower() and "unresolved" not in limits.lower():
+                fail(f"missing-source result does not record the gap: limits={result.get('limits')!r}", failures)
+            else:
+                ok("missing-source recorded the gap in limits")
+        else:
+            ok("missing-source recorded the missing file or limits")
+        if code != 0:
+            fail(f"missing-source should exit 0 once result.json exists, got {code}", failures)
+
+
+def check_mixed_language(failures: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="trans-mixed-") as tmp:
+        root = Path(tmp)
+        input_dir, work_dir, output_dir = root / "input", root / "work", root / "output"
+        input_dir.mkdir()
+        paper = (
+            "# Mixed-language excerpt\n\n"
+            "The catalyst may achieve 12.4 μmol h-1 under 420 nm light [1].\n\n"
+            "该反应在黑暗中并不进行，循环稳定性尚未考察。\n"
+        )
+        (input_dir / "case.json").write_text(json.dumps({
+            "case_id": "example-mixed-not-official",
+            "paper": "mixed.md",
+            "output_contract": {"official_placeholder": "keep-mixed", "case_id": ""},
+        }, ensure_ascii=False), encoding="utf-8")
+        (input_dir / "task.md").write_text("请翻译 mixed.md（中英混杂示例，不是正式案例）。\n", encoding="utf-8")
+        (input_dir / "mixed.md").write_text(paper, encoding="utf-8")
+        code = run("run_pipeline.py", ["--input-dir", str(input_dir), "--work-dir", str(work_dir), "--output-dir", str(output_dir)])
+        if not (output_dir / "result.json").is_file():
+            fail("mixed-language run did not write result.json", failures)
+            return
+        result = load(output_dir / "result.json")
+        if result.get("case_id") != "example-mixed-not-official":
+            fail(f"mixed-language case_id was {result.get('case_id')!r}", failures)
+        if result.get("official_placeholder") != "keep-mixed":
+            fail("mixed-language dropped official_placeholder", failures)
+        if code != 0:
+            fail(f"mixed-language should exit 0, got {code}", failures)
+        else:
+            ok("mixed-language exited 0")
+        units = []
+        if (work_dir / "alignment.json").is_file():
+            units = load(work_dir / "alignment.json").get("units") or []
+        elif (work_dir / "units.json").is_file():
+            units = load(work_dir / "units.json").get("units") or []
+        blob = "\n".join(u.get("source") or "" for u in units)
+        if "12.4 μmol h-1" not in blob or "并不进行" not in blob:
+            fail(f"mixed-language segmentation dropped a source sentence: {blob!r}", failures)
+        else:
+            ok("mixed-language segmentation kept English and Chinese sentences")
+        cues = [c for u in units for c in (u.get("cues") or [])]
+        if "hedge" not in cues and "negation" not in cues:
+            fail(f"mixed-language units are missing cue annotations: {cues}", failures)
+        else:
+            ok(f"mixed-language units recorded cues {sorted(set(cues))}")
+
+
+def check_skill_root_preference(failures: list[str]) -> None:
+    from common import resolve_skill_root
+    if Path("/app/submission/scripts/run_pipeline.py").is_file():
+        if resolve_skill_root("") != Path("/app/submission").resolve():
+            fail("should prefer /app/submission when it exists", failures)
+        else:
+            ok("resolve_skill_root prefers /app/submission")
+    elif Path("/skills/weekly-skill/scripts/run_pipeline.py").is_file():
+        if resolve_skill_root("") != Path("/skills/weekly-skill").resolve():
+            fail("should use weekly-skill when /app/submission is absent", failures)
+        else:
+            ok("resolve_skill_root uses /skills/weekly-skill")
+    else:
+        resolved = resolve_skill_root("")
+        if resolved != SKILL_ROOT.resolve():
+            fail(f"resolve_skill_root returned {resolved}, expected {SKILL_ROOT.resolve()}", failures)
+        else:
+            ok("resolve_skill_root falls back to this package")
 
 
 def main() -> int:
@@ -317,8 +508,11 @@ def main() -> int:
         print("examples/sample_paper.md is missing", file=sys.stderr)
         return 2
     failures: list[str] = []
+    check_skill_root_preference(failures)
     check_happy_and_verifier(failures)
     check_empty_case(failures)
+    check_malformed_and_missing(failures)
+    check_mixed_language(failures)
     if failures:
         print(f"\n{len(failures)} self-check failure(s). This is not an official score.")
         return 1

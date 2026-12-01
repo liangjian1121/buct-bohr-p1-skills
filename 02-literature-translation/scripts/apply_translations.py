@@ -58,7 +58,15 @@ def main() -> int:
 
     alignment = load_json(work_dir / "alignment.json", optional=True) or load_json(work_dir / "units.json", optional=True) or {}
     units = alignment.get("units") or []
-    provided = index_translations(load_json(Path(args.translations)))
+    trans_path = Path(args.translations)
+    try:
+        provided = index_translations(load_json(trans_path, optional=False))
+    except (FileNotFoundError, ValueError, OSError, UnicodeDecodeError) as exc:
+        print(f"translations file could not be read ({exc}); no units were changed", file=sys.stderr)
+        provided = {}
+    except Exception as exc:  # includes json.JSONDecodeError
+        print(f"translations file is not usable ({type(exc).__name__}: {exc}); no units were changed", file=sys.stderr)
+        provided = {}
     applied = 0
     for unit in units:
         item = provided.get(unit.get("unit_id"))
@@ -85,6 +93,8 @@ def main() -> int:
                 if n not in notes:
                     notes.append(n)
             unit["notes"] = notes
+        if item.get("rationale"):
+            unit["rationale"] = item.get("rationale")
         applied += 1
 
     alignment["units"] = units

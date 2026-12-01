@@ -18,6 +18,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from common import load_json, normalize_space, write_json  # noqa: E402
+from fidelity import source_span  # noqa: E402
 
 HEADING_KNOWN = re.compile(
     r"^(?:abstract|introduction|background|related work|methods?|materials and methods|"
@@ -129,6 +130,12 @@ def split_page_blocks(page_text: str) -> list[str]:
     return [b for b in blocks if normalize_space(b)]
 
 
+
+def is_conclusion_section(section: str) -> bool:
+    s = (section or "").strip().rstrip(":：")
+    return bool(re.match(r"^(?:(?:\d+(?:\.\d+)*|[IVXLCM]+)\s+)?(?:conclusions?|concluding remarks|结论|结语)$", s, re.I))
+
+
 def classify(text: str, section: str, seen_title: bool) -> tuple[str, str, bool]:
     s = normalize_space(text)
     md = MD_HEADING.match(text.strip())
@@ -148,8 +155,10 @@ def classify(text: str, section: str, seen_title: bool) -> tuple[str, str, bool]
         if not seen_title:
             return "title", "Title", True
         return "heading", heading, True
-    if section.lower() in {"abstract", "摘要"}:
+    if section.lower() in {"abstract", "摘要"} or re.match(r"^(?:(?:\d+(?:\.\d+)*|[IVXLCM]+)\s+)?(?:abstract|摘要)$", (section or "").strip(), re.I):
         return "abstract", section, seen_title
+    if is_conclusion_section(section):
+        return "conclusion", section, seen_title
     return "body", section, seen_title
 
 
@@ -172,14 +181,16 @@ def should_merge(prev: dict[str, Any], nxt_text: str) -> bool:
     return False
 
 
-def segment_document(doc: dict[str, Any]) -> list[dict[str, Any]]:
+def segment_document(doc: dict[str, Any], source_file: str = "") -> list[dict[str, Any]]:
     units: list[dict[str, Any]] = []
     section = "Front"
     seen_title = False
     uid = 1
+    source_file = source_file or doc.get("path") or ""
     for page in doc.get("pages") or []:
         page_no = int(page.get("page") or 1)
-        blocks = split_page_blocks(page.get("text") or "")
+        page_text = page.get("text") or ""
+        blocks = split_page_blocks(page_text)
         local_para = 0
         for block in blocks:
             text = normalize_block(block)
@@ -190,6 +201,14 @@ def segment_document(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 units[-1]["page_end"] = page_no
                 units[-1]["para_ids"].append(f"p{page_no}.{local_para + 1}")
                 units[-1]["merged_across_pages"] = units[-1]["page_start"] != page_no
+                units[-1]["source_span"] = source_span(
+                    source_file,
+                    units[-1]["page_start"],
+                    units[-1]["page_end"],
+                    units[-1]["para_ids"],
+                    units[-1]["source"],
+                    page_text,
+                )
                 local_para += 1
                 continue
             typ, section, seen_title = classify(text, section, seen_title)
@@ -202,6 +221,7 @@ def segment_document(doc: dict[str, Any]) -> list[dict[str, Any]]:
             if typ != "formula":
                 text = normalize_space(text)
             local_para += 1
+            para_ids = [f"p{page_no}.{local_para}"]
             units.append({
                 "unit_id": f"U{uid:03d}",
                 "type": typ,
@@ -212,9 +232,10 @@ def segment_document(doc: dict[str, Any]) -> list[dict[str, Any]]:
                 "target_status": "copied" if typ == "formula" else "pending",
                 "page_start": page_no,
                 "page_end": page_no,
-                "para_ids": [f"p{page_no}.{local_para}"],
+                "para_ids": para_ids,
                 "merged_across_pages": False,
                 "notes": [],
+                "source_span": source_span(source_file, page_no, page_no, para_ids, text, page_text),
             })
             if typ == "formula":
                 units[-1]["target"] = units[-1]["source"]
@@ -239,7 +260,7 @@ def main() -> int:
             break
     if primary is None and docs:
         primary = docs[0]
-    units = segment_document(primary if isinstance(primary, dict) else {})
+    units = segment_document(primary if isinstance(primary, dict) else {}, source_file=primary_path or (primary or {}).get("path") or "")
     flags = (primary or {}).get("flags") or {}
     payload = {
         "primary": primary_path,

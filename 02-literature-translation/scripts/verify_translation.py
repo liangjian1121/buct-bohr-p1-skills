@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Check a bilingual alignment for coverage, number/unit fidelity, citations,
-figure references, glossary consistency, and negation/limitation cues.
+figure references, glossary consistency, and negation/hedge/relation cues.
 
-Flags problems for human review. Does not invent corrections.
+Cue checks are bidirectional (English or Chinese). Flags problems for human
+review. Does not invent corrections.
 """
 from __future__ import annotations
 
@@ -17,80 +18,22 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from common import load_json, write_json, write_text  # noqa: E402
-from protect_spans import find_spans, load_patterns  # noqa: E402
-
-SRC_NEG = re.compile(
-    r"\b(?:not|no|never|neither|nor|without|cannot|can't|don't|doesn't|didn't|"
-    r"wasn't|weren't|is not|are not|was not|were not|do not|does not|did not|"
-    r"no longer|none|nobody|nothing)\b",
-    re.I,
+from fidelity import (  # noqa: E402
+    MARKUP,
+    missing_citations,
+    missing_cues,
+    missing_fig_refs,
+    missing_numbers,
+    missing_units,
+    normalize_number,
+    preserve_list,
 )
-TGT_NEG = re.compile(
-    r"不|未|无|非|没有|并非|绝不|未能|无法|不宜|勿|并非是|不是|不再|尚未"
-)
-MARKUP = re.compile(r"\[\[(UNCERTAIN|UNTRANSLATED|CONFLICT):")
-NUM_TOKEN = re.compile(
-    r"(?<![A-Za-z])[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*[×x]\s*10\s*\^?\s*[-−]?\s*\d+)?"
-)
-UNIT_TOKEN = re.compile(
-    r"(?:°C|℃|eV|nm|μm|µm|mm|cm|μmol|µmol|mmol|mol|mL|μL|µL|kPa|MPa|GPa|"
-    r"mAh|wt%|mol%|vol%|ppm|ppb|h-1|h⁻¹|Hz|kHz|MHz)"
-)
-CITE_TOKEN = re.compile(r"\[\s*\d+(?:\s*[-–—,;]\s*\d+)*\s*\]")
-FIG_TOKEN = re.compile(
-    r"(?i)(?:Fig(?:ure)?s?\.?|Tables?|Schemes?|Eq(?:uation)?s?\.?|图|表|公式|方程)"
-    r"\s*[.:：]?\s*\(?\s*[0-9A-Za-z]+"
-)
-
-
-def normalize_number(token: str) -> str:
-    t = token.replace(",", "").replace("−", "-").replace(" ", "")
-    t = t.replace("×10^", "e").replace("x10^", "e").replace("×10", "e")
-    return t
-
-
-def numbers_in(text: str) -> list[str]:
-    return [m.group(0) for m in NUM_TOKEN.finditer(text or "")]
-
-
-def missing_numbers(source: str, target: str) -> list[str]:
-    have = {normalize_number(n) for n in numbers_in(target)}
-    missing = []
-    for n in numbers_in(source):
-        key = normalize_number(n)
-        if key not in have:
-            missing.append(n)
-    return missing
-
-
-def missing_tokens(pattern: re.Pattern, source: str, target: str) -> list[str]:
-    found = [m.group(0) for m in pattern.finditer(source or "")]
-    missing = []
-    tgt = target or ""
-    for tok in found:
-        # For fig/eq, accept if the identifier number appears with either language label.
-        if pattern is FIG_TOKEN:
-            m = re.search(r"([0-9A-Za-z]+)\s*\)?$", tok.strip())
-            ident = m.group(1) if m else tok
-            if ident and ident in tgt:
-                continue
-        if tok not in tgt:
-            missing.append(tok)
-    return missing
-
-
-def source_has_negation(text: str) -> bool:
-    return bool(SRC_NEG.search(text or ""))
-
-
-def target_has_negation(text: str) -> bool:
-    return bool(TGT_NEG.search(text or "")) or bool(SRC_NEG.search(text or ""))
-
 
 def term_present(haystack: str, term: str) -> bool:
     if not term:
         return False
     return re.search(re.escape(term), haystack or "", re.I) is not None
+
 
 
 def main() -> int:
@@ -137,15 +80,15 @@ def main() -> int:
 
         for n in missing_numbers(src, tgt):
             issue("number", uid, f"source number {n!r} is missing from the translation", "error")
-        for u in UNIT_TOKEN.findall(src):
-            if u not in tgt and u.replace("µ", "μ") not in tgt and u.replace("μ", "µ") not in tgt:
-                issue("unit", uid, f"source unit {u!r} is missing from the translation", "error")
-        for tok in missing_tokens(CITE_TOKEN, src, tgt):
+        for u in missing_units(src, tgt):
+            issue("unit", uid, f"source unit {u!r} is missing from the translation", "error")
+        for tok in missing_citations(src, tgt):
             issue("citation", uid, f"citation mark {tok!r} is missing from the translation", "error")
-        for tok in missing_tokens(FIG_TOKEN, src, tgt):
+        for tok in missing_fig_refs(src, tgt):
             issue("reference", uid, f"figure/table/equation reference {tok!r} may be missing", "error")
-        if source_has_negation(src) and not target_has_negation(tgt) and not MARKUP.search(tgt):
-            issue("negation", uid, "source has a negation or limitation cue that is not visible in the translation", "error")
+        for cue in missing_cues(src, tgt):
+            severity = "error" if cue in {"negation", "hedge"} else "warning"
+            issue(cue, uid, f"source has a {cue} cue that is not visible in the translation", severity)
 
         for term in locked:
             if term_present(src, term["source"]) or any(term_present(src, v) for v in term.get("variants") or []):
@@ -213,6 +156,7 @@ def main() -> int:
         "formula_copied": sum(1 for u in units if u.get("type") == "formula"),
         "markup_count": len(markup_spans),
         "by_type": by_type,
+        "cue_errors": sum(1 for i in issues if i["kind"] in {"negation", "hedge"} and i["severity"] == "error"),
     }
     errors = [i for i in issues if i["severity"] == "error"]
     warnings = [i for i in issues if i["severity"] == "warning"]
@@ -240,7 +184,7 @@ def main() -> int:
         "",
     ]
     if not issues:
-        lines.append("未发现脚本可检测的问题。人工仍须核对指代、因果与译名是否贴切。")
+        lines.append("未发现脚本可检测的问题。人工仍须核对指代对象、语气与译名是否贴切。否定、限定和约数已由脚本检查，但语气选词仍需人工确认。")
     else:
         lines.append("| 级别 | 类型 | 单元 | 说明 |")
         lines.append("|------|------|------|------|")

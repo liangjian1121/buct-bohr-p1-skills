@@ -2,7 +2,8 @@
 """Run the literature-translation pipeline and write result.json early.
 
 Always writes a result.json, even on failure. Does not invent case_id, paper
-text, or scientific translations.
+text, or scientific translations. If result.json has been written, the process
+exits 0 so a mid-run error still leaves a contract-compliant snapshot.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from common import load_json, now_iso, write_json  # noqa: E402
+from common import load_json, now_iso, resolve_skill_root, write_json  # noqa: E402
 from write_result import merge  # noqa: E402
 
 STAGES = (
@@ -27,6 +28,7 @@ STAGES = (
     ("terms", "extract_terms.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
     ("align", "draft_alignment.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
     ("enforce_glossary", "enforce_glossary.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
+    ("restore_fidelity", "restore_fidelity.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
     ("verify", "verify_translation.py", ["--work-dir", "{work}", "--output-dir", "{output}"]),
 )
 
@@ -53,8 +55,10 @@ def collect_outputs(output_dir: Path) -> dict[str, str]:
         "alignment.json",
         "glossary.json",
         "glossary_enforcement.json",
+        "fidelity_restore.json",
         "verification.json",
         "verification.md",
+        "unit_briefs.md",
         "result.json",
     )
     out = {}
@@ -184,6 +188,21 @@ def make_draft(work_dir: Path, output_dir: Path, stage_logs: list[dict[str, Any]
             sources.append({"file": dest, "role": "task"})
         elif dest.endswith("case.json"):
             sources.append({"file": dest, "role": "case"})
+    for unit in units[:40]:
+        span = unit.get("source_span") or {}
+        if not span and not unit.get("unit_id"):
+            continue
+        sources.append({
+            "file": span.get("file") or document.get("primary") or "",
+            "role": "translation_unit",
+            "unit_id": unit.get("unit_id"),
+            "page_start": span.get("page_start") or unit.get("page_start"),
+            "page_end": span.get("page_end") or unit.get("page_end"),
+            "para_ids": span.get("para_ids") or unit.get("para_ids") or [],
+            "char_start": span.get("char_start"),
+            "char_end": span.get("char_end"),
+            "excerpt": (span.get("excerpt") or (unit.get("source") or "")[:240]),
+        })
 
     self_check = {
         "bilingual_present": (output_dir / "bilingual.md").is_file(),
@@ -195,6 +214,9 @@ def make_draft(work_dir: Path, output_dir: Path, stage_logs: list[dict[str, Any]
         "pending_count": pending,
         "verification_errors": verify_errors,
         "direction": direction,
+        "glossary_enforced": (output_dir / "glossary_enforcement.json").is_file(),
+        "fidelity_restore_present": (output_dir / "fidelity_restore.json").is_file(),
+        "units_with_source_span": sum(1 for u in units if u.get("source_span")),
     }
 
     change_records = [{"time": now_iso(), "stage": rec["script"], "ok": rec.get("ok")} for rec in stage_logs]
@@ -232,13 +254,39 @@ def write_result(case_path: Path, output_dir: Path, draft: dict[str, Any]) -> Pa
     return out
 
 
+def _stdlib_write_result(output_dir: Path, draft: dict[str, Any]) -> None:
+    """Last-resort writer that does not depend on Skill helpers."""
+    import json
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / "result.json"
+    payload = {
+        "case_id": draft.get("case_id") or "",
+        "status": draft.get("status") or "failed",
+        "outputs": draft.get("outputs") or {},
+        "sources": draft.get("sources") or [],
+        "uncertainty": draft.get("uncertainty") or [],
+        "change_records": draft.get("change_records") or [],
+        "manual_review": draft.get("manual_review") or [],
+        "gaps": draft.get("gaps") or [],
+        "errors": draft.get("errors") or [],
+        "self_check": draft.get("self_check") or {},
+        "limits": draft.get("limits") or "",
+    }
+    for key, val in draft.items():
+        if key not in payload:
+            payload[key] = val
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run literature-translation pipeline")
     parser.add_argument("--input-dir", default="/input")
     parser.add_argument("--work-dir", default="/app/work")
     parser.add_argument("--output-dir", default="/app/output")
+    parser.add_argument("--skill-root", default="", help="Skill root. If omitted, try /app/submission, then /skills/weekly-skill, then this package.")
     args = parser.parse_args()
 
+    skill_root = resolve_skill_root(args.skill_root)
     input_dir = Path(args.input_dir)
     work_dir = Path(args.work_dir)
     output_dir = Path(args.output_dir)
@@ -254,26 +302,52 @@ def main() -> int:
         "outputs": {},
         "sources": [],
         "uncertainty": [{"item": "pipeline", "reason": "pipeline still running or interrupted", "confidence": "uncertain"}],
-        "change_records": [{"time": now_iso(), "stage": "start"}],
+        "change_records": [{"time": now_iso(), "stage": "start", "skill_root": str(skill_root)}],
         "manual_review": [],
         "gaps": [],
         "errors": [],
-        "self_check": {},
+        "self_check": {"skill_root": str(skill_root)},
         "limits": "pipeline started; this file will be overwritten as stages finish.",
     }
-    write_result(case_path, output_dir, early)
+    try:
+        write_result(case_path, output_dir, early)
+    except Exception as exc:
+        errors.append(f"early result.json: {type(exc).__name__}: {exc}")
+        try:
+            _stdlib_write_result(output_dir, early)
+        except Exception as exc2:
+            print(f"early result.json could not be written: {exc2}", file=sys.stderr)
 
-    mapping = {"input": str(input_dir), "work": str(work_dir), "output": str(output_dir)}
-    for _name, script, tmpl in STAGES:
-        argv = [part.format(**mapping) for part in tmpl]
-        stage_logs.append(run_stage(script, argv))
-        write_result(case_path, output_dir, make_draft(work_dir, output_dir, stage_logs, errors))
+    try:
+        mapping = {"input": str(input_dir), "work": str(work_dir), "output": str(output_dir)}
+        for _name, script, tmpl in STAGES:
+            argv = [part.format(**mapping) for part in tmpl]
+            stage_logs.append(run_stage(script, argv))
+            write_result(case_path, output_dir, make_draft(work_dir, output_dir, stage_logs, errors))
+    except Exception as exc:
+        errors.append(f"{type(exc).__name__}: {exc}")
+        try:
+            write_result(case_path, output_dir, make_draft(work_dir, output_dir, stage_logs, errors) | {
+                "status": "failed",
+                "limits": f"pipeline raised {type(exc).__name__}: {exc}. A result.json snapshot was kept. No translation was invented.",
+            })
+        except Exception as exc2:
+            fallback = dict(early)
+            fallback.update({
+                "status": "failed",
+                "errors": errors + [str(exc2)],
+                "limits": f"pipeline raised {type(exc).__name__}: {exc}. A fallback result.json was stored. No translation was invented.",
+            })
+            try:
+                _stdlib_write_result(output_dir, fallback)
+            except Exception as exc3:
+                print(f"failure result.json could not be written: {exc3}", file=sys.stderr)
 
     final_path = output_dir / "result.json"
     print(f"pipeline finished; result={final_path}")
-    if not (output_dir / "alignment.json").is_file() and not any(r.get("ok") for r in stage_logs):
-        return 1
-    return 0
+    if final_path.is_file():
+        return 0
+    return 1
 
 
 if __name__ == "__main__":

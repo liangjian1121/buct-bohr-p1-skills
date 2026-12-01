@@ -11,7 +11,7 @@ description: >
 
 本 Skill 只做一件事：把当前案例中的真实文献译成**术语稳、段落全、关系准、可核验**的双语对照结果。不要只给大意，也不要打乱原文章节和段序。
 
-安装位置：`/skills/weekly-skill`。评测时读取 `/input/case.json` 与 `/input/task.md`，在 `/app/work` 加工，最终结果写到 `/app/output`（必须包含 `result.json`）。不要提交预制答案，不要编造正式案例或分数。
+安装位置优先 `/app/submission`，若该目录不存在再使用 `/skills/weekly-skill`。评测时读取 `/input/case.json` 与 `/input/task.md`，在 `/app/work` 加工，最终结果写到 `/app/output`（必须包含 `result.json`）。一开始就写入符合约定的 `result.json`，中途失败也会再写一份如实标成 `partial` 或 `failed` 的结果；只要该文件已写出，流水线以退出码 0 结束。不要提交预制答案，不要编造正式案例或分数。
 
 ## 何时调用
 
@@ -22,7 +22,11 @@ description: >
 预算有限（平台约 64 次请求、900 秒）。先跑流水线拿到可编辑骨架，再按单元翻译。一开始就写入 `result.json`，随后覆盖改进。
 
 ```bash
-python /skills/weekly-skill/scripts/run_pipeline.py \
+ROOT=/app/submission
+if [ ! -f "$ROOT/scripts/run_pipeline.py" ]; then
+  ROOT=/skills/weekly-skill
+fi
+python "$ROOT/scripts/run_pipeline.py" \
   --input-dir /input \
   --work-dir /app/work \
   --output-dir /app/output
@@ -35,20 +39,21 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 3. `scripts/segment_units.py`：按语义边界切成稳定单元（`U001`…），区分标题、标题层级、摘要、正文、图注/表注和公式，并合并跨页未结束的句子。
 4. `scripts/protect_spans.py`：为文献引用、公式、图表/公式编号、数字和单位加上 `%%KEEP:kind:id%%` 保护标记。
 5. `scripts/extract_terms.py`：抽取重复术语和缩写定义，合并案例自带术语表。译名未给定时保持为空，不要用猜测填满。
-6. `scripts/draft_alignment.py`：写出 `alignment.json` 与 `bilingual.md` 骨架。公式单元默认复制原文。
-7. 审阅 `glossary.json`，为标题/摘要/图注中会重复出现的术语填写并锁定译名。
-8. 按单元顺序翻译。翻译时携带已锁定术语和相邻上下文，但不得把邻段内容并进本段。保护标记必须保留或在去保护后把原文片段放回。译不准处按 `resources/untranslated_markup.md` 标注。
+6. `scripts/draft_alignment.py`：写出 `alignment.json`、`bilingual.md` 和 `unit_briefs.md`。每个单元带上原文定位（文件、页码、段落、字符范围）、需保留的数字/单位/编号，以及否定、限定、约数、因果与让步线索。公式单元默认复制原文。
+7. 审阅 `glossary.json`，为标题/摘要/图注/结论中会重复出现的术语填写并锁定译名。
+8. 按 `unit_briefs.md` 的单元顺序翻译。翻译时携带已锁定术语和相邻上下文，但不得把邻段内容并进本段。保护标记必须保留或在去保护后把原文片段放回。否定、限定和约数不得改成更肯定的表述。译不准处按 `resources/untranslated_markup.md` 标注，并可在该单元填写 `rationale` 说明译法依据。
 9. 将译文写入 JSON 后运行 `scripts/apply_translations.py --translations <file>`，然后必须运行 `scripts/enforce_glossary.py`：该脚本会把锁定译名真正写回译文（并原样恢复被改写的公式），而不是只把术语表留在提示里。
-10. 再运行 `scripts/verify_translation.py`。按 `verification.md` 修正漏段、漏数字、漏单位、漏引用/公式编号、术语未锁定，以及标题/摘要/图注/结论中的译名不一致。不要在核验仍报 error 时把 status 写成 success。
-11. 若改过对齐或结果草稿，再运行 `scripts/write_result.py`，保证 `result.json` 仍包含官方 `output_contract` 字段，且 `case_id` 只从运行时案例复制。
+10. 再运行 `scripts/restore_fidelity.py`：若译文漏掉了仍能唯一对应的单位或文献编号，脚本会按原文形式补回；公式恢复为原文符号；单独缺失的数字只报告、不猜测插入。
+11. 再运行 `scripts/verify_translation.py`。按 `verification.md` 修正漏段、漏数字、漏单位、漏引用/公式编号、术语未锁定、否定/约数丢失，以及标题/摘要/图注/结论中的译名不一致。核验同时覆盖英译中和中译英的语气线索。不要在核验仍报 error 时把 status 写成 success。
+12. 若改过对齐或结果草稿，再运行 `scripts/write_result.py`，保证 `result.json` 仍包含官方 `output_contract` 字段，且 `case_id` 只从运行时案例复制。`sources` 应能从单元定位回到原文。
 
 ## 定稿核对清单（必须实际执行）
 
 1. `glossary.json` 中会在标题、摘要、正文、图注或结论里重复出现的术语已经填写 `target` 且 `locked=true`。
 2. 跑过 `enforce_glossary.py`，再跑 `verify_translation.py`。查看 `glossary_enforcement.json` 的 unresolved 与 `verification.md`。
 3. `alignment.json` 单元与原文段一一对应：不漏段、不重复、不错位；公式单元是原文复制。
-4. 数字、单位、公式、文献编号、否定与限定条件与原文一致；译不准处已用规定标记，而不是含混译出。
-5. 双语对照里每一段都能指回原文单元号和页码/段落定位。
+4. 数字、单位、公式、文献编号、否定、限定、约数以及因果/让步关系与原文一致；译不准处已用规定标记，而不是含混译出。
+5. 双语对照里每一段都能指回原文单元号、页码、段落，并尽量带上字符范围或摘录；需要时写明译法依据。
 
 详细口径见 `resources/translation_rules.md` 与 `resources/term_policy.md`。
 
@@ -58,11 +63,13 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 
 | 文件 | 作用 |
 |------|------|
-| `bilingual.md` | 可继续编辑的段级双语对照 |
-| `alignment.json` | 单元级对应（段号、页码、原文、译文、保护片段） |
+| `bilingual.md` | 可继续编辑的段级双语对照，含定位、需保留项和语气线索 |
+| `alignment.json` | 单元级对应（段号、页码、原文定位、原文、译文、保护片段） |
+| `unit_briefs.md` | 逐单元翻译提纲：相邻上下文、锁定术语、需保留的数字/编号和语气线索 |
 | `glossary.json` | 术语表；锁定条目须在全文执行 |
-| `verification.json` / `verification.md` | 数字、单位、引用、图表编号、术语（含标题/摘要/图注/结论口径）和否定关系的核验清单 |
+| `verification.json` / `verification.md` | 数字、单位、引用、图表编号、术语（含标题/摘要/图注/结论口径）以及否定/约数/关系线索的核验清单 |
 | `glossary_enforcement.json` | 锁定译名被实际回填的记录，以及仍待人工处理的条目 |
+| `fidelity_restore.json` | 机械补回单位/文献编号/公式的记录，以及未自动处理的缺失数字 |
 | `result.json` | 评测主结果，见下节 |
 
 PDF 若被渲染为预览图，把真实预览放到 `/app/output` 并在 `outputs` 中登记。不要用空文件假装已渲染。
@@ -95,8 +102,8 @@ PDF 若被渲染为预览图，把真实预览放到 `/app/output` 并在 `outpu
 
 - **术语稳**：同一术语在标题、摘要、正文、图注和结论中使用同一译名。术语表要回填，而不是只写在提示里。化学式和已锁定的代号可保持原文。
 - **段落全**：每个源单元都要有译文或明确的未译标注。不漏段、不重复、不改号、不错位。
-- **关系准**：指代、否定、限定、因果与让步必须与原文一致。数字、单位、公式和文献编号必须能在译文中找到。
-- **可核验**：每段译文通过 `unit_id` 和页码指回原文。不确定处显式标注。
+- **关系准**：指代、否定、限定、约数、因果与让步必须与原文一致。数字、单位、公式和文献编号必须能在译文中找到。
+- **可核验**：每段译文通过 `unit_id`、页码、段落和原文摘录指回原文。不确定处显式标注。
 - 实际输入文件和原论文是事实依据；不要根据错误的领域标签补造数据或“标准译名”。
 - 图表或公式如果没能解析，记下“图/公式存在但未读出”，不要编造其中的符号或数值。
 
@@ -120,7 +127,11 @@ PDF 若被渲染为预览图，把真实预览放到 `/app/output` 并在 `outpu
 包内 `examples/` 只说明接口，**不得当作正式测试案例或提交答案**。完整说明见 `examples/README.md`。
 
 ```bash
-python /skills/weekly-skill/scripts/selfcheck_example.py
+ROOT=/app/submission
+if [ ! -f "$ROOT/scripts/selfcheck_example.py" ]; then
+  ROOT=/skills/weekly-skill
+fi
+python "$ROOT/scripts/selfcheck_example.py"
 ```
 
 本地自检通过只说明示例数据符合设计，不是正式成绩。

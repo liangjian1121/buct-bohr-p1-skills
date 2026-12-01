@@ -33,11 +33,27 @@ def write_text(path: Path, text: str) -> None:
 
 
 def load_json(path: Path, optional: bool = False) -> Any:
+    """Load a UTF-8 JSON file. Invalid or missing files return {} when optional."""
     if not path.is_file():
         if optional:
             return {}
         raise FileNotFoundError(path)
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        if optional:
+            return {}
+        raise
+    if not raw.strip():
+        if optional:
+            return {}
+        raise ValueError(f"empty JSON file: {path}")
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        if optional:
+            return {}
+        raise
 
 
 def write_json(path: Path, obj: Any) -> None:
@@ -155,3 +171,32 @@ def infer_direction(case: Any, text: str = "") -> dict[str, str]:
 def unit_sort_key(unit_id: str) -> tuple[int, str]:
     m = re.search(r"(\d+)", unit_id or "")
     return (int(m.group(1)) if m else 10**9, unit_id or "")
+
+
+def resolve_skill_root(explicit: str = "") -> Path:
+    """Prefer Harbor standalone ingress path, then the weekly-skill install path.
+
+    Standalone evaluation copies the Skill to /app/submission. The statement also
+    says the evaluator may install it under /skills/weekly-skill. Do not assume
+    only one of these exists.
+    """
+    candidates: list[Path] = []
+    if explicit and str(explicit).strip():
+        candidates.append(Path(str(explicit).strip()))
+    candidates.extend([
+        Path("/app/submission"),
+        Path("/skills/weekly-skill"),
+        Path(__file__).resolve().parent.parent,
+    ])
+    seen: set[Path] = set()
+    for cand in candidates:
+        try:
+            resolved = cand.resolve()
+        except OSError:
+            resolved = cand
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if (resolved / "scripts" / "run_pipeline.py").is_file() or (resolved / "SKILL.md").is_file():
+            return resolved
+    return Path(__file__).resolve().parent.parent
