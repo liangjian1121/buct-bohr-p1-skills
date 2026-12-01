@@ -36,7 +36,12 @@ def load_json(path: Path, optional: bool = False) -> Any:
         if optional:
             return {}
         raise FileNotFoundError(path)
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        if optional:
+            return {}
+        raise
 
 
 def write_json(path: Path, obj: Any) -> None:
@@ -103,3 +108,27 @@ def safe_relpath(path: Path, root: Path) -> str:
         return str(path.resolve().relative_to(root.resolve()))
     except (ValueError, OSError):
         return path.name
+
+
+def resolve_skill_root(explicit: str = "") -> Path:
+    """Prefer /app/submission, then /skills/weekly-skill, then this package."""
+    candidates: list[Path] = []
+    if explicit and str(explicit).strip():
+        candidates.append(Path(str(explicit).strip()))
+    candidates.extend([
+        Path("/app/submission"),
+        Path("/skills/weekly-skill"),
+        Path(__file__).resolve().parent.parent,
+    ])
+    seen: set[Path] = set()
+    for cand in candidates:
+        try:
+            resolved = cand.resolve()
+        except OSError:
+            resolved = cand
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if (resolved / "scripts" / "run_pipeline.py").is_file() or (resolved / "SKILL.md").is_file():
+            return resolved
+    return Path(__file__).resolve().parent.parent

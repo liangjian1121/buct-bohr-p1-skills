@@ -478,7 +478,8 @@ def _page_shell(page: int, w: float, h: float, spans: list, images: list, unread
 def extract_tables_pdfplumber(path: Path) -> list[dict]:
     """Best-effort table structure from pdfplumber, if installed.
 
-    Failures are returned as an empty list with no invented cells.
+    Failures return an empty list. Cell text is literal; nothing is invented.
+    This is an optional enrichment and must never break text-layer extraction.
     """
     try:
         import pdfplumber  # type: ignore
@@ -519,12 +520,15 @@ def extract_tables_pdfplumber(path: Path) -> list[dict]:
                     "source": "pdfplumber.find_tables",
                     "readable": True,
                 })
+    except Exception:
+        return tables
     finally:
         try:
             doc.close()
         except Exception:
             pass
     return tables
+
 
 def extract_with_backends(path: Path, preferred: str | None = None) -> dict[str, Any]:
     """Return the first backend that yields a usable text layer, else the most informative failure."""

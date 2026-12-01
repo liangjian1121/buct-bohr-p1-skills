@@ -167,7 +167,20 @@ def extract_docx(path: Path) -> dict[str, Any]:
 def extract_one(path: Path) -> dict[str, Any]:
     suf = path.suffix.lower()
     if suf == ".pdf":
-        return extract_with_backends(path)
+        rec = extract_with_backends(path)
+        try:
+            tables = extract_tables_pdfplumber(path)
+        except Exception as exc:  # noqa: BLE001
+            rec.setdefault("warnings", []).append(
+                f"pdfplumber table extraction was skipped: {type(exc).__name__}: {exc}"
+            )
+            tables = []
+        if tables:
+            rec["tables"] = tables
+            rec.setdefault("warnings", []).append(
+                f"attached {len(tables)} pdfplumber table(s) as structure; cell text is literal"
+            )
+        return rec
     if suf == ".docx":
         return extract_docx(path)
     if suf == ".doc":
@@ -211,14 +224,6 @@ def main() -> int:
     docs = [extract_one(p) for p in candidates]
     for rec in docs:
         maybe_note_ocr(rec, tools)
-        path = Path(rec.get("path") or "")
-        if path.suffix.lower() == ".pdf":
-            tables = extract_tables_pdfplumber(path)
-            if tables:
-                rec["tables"] = tables
-                rec.setdefault("warnings", []).append(
-                    f"attached {len(tables)} pdfplumber table(s) as structure; cell text is literal"
-                )
         rec.setdefault("kind", Path(rec.get("path") or "").suffix.lower().lstrip(".") or "unknown")
     usable = [d for d in docs if not d.get("flags", {}).get("empty")]
     # Prefer a non-empty PDF over a text sidecar

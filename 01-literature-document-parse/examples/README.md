@@ -11,14 +11,15 @@
 ## 调用
 
 ```bash
-python /skills/weekly-skill/scripts/selfcheck_example.py
+python /app/submission/scripts/selfcheck_example.py
+# 若该路径不存在：python /skills/weekly-skill/scripts/selfcheck_example.py
 ```
 
 或手动：
 
 ```bash
-python /skills/weekly-skill/scripts/make_sample_pdf.py /tmp/sample_two_column.pdf
-python /skills/weekly-skill/scripts/run_pipeline.py \
+python /app/submission/scripts/make_sample_pdf.py /tmp/sample_two_column.pdf
+python /app/submission/scripts/run_pipeline.py \
   --input-dir /path/to/input \
   --work-dir /tmp/docparse-work \
   --output-dir /tmp/docparse-out
@@ -33,6 +34,7 @@ python /skills/weekly-skill/scripts/run_pipeline.py \
 - `reading_order.md`：按左栏再右栏的阅读顺序排出的正文；页眉“Journal of Sample Studies”和页脚“Page N of 2”应出现在已剥离列表，而不是正文里。
 - `sections.json`：至少包含 Introduction、Methods、Results、Conclusion、Discussion、References。
 - `blocks.json`：每个块带 `page`、`block_id` 和 `bbox`。
+- `structure.md` / `metadata.json` / `tables.json` / `formulas.json` / `coverage.json`：题录、表格行列、带编号公式与覆盖检查（示例才要求这些项都出现；正式论文缺项应保持 missing）。
 - `result.json` 必须保留 `case_id=example-not-official` 和 `official_placeholder=keep-me`。
 - 第一个问题应能从 Results 段回收 `91.3%`；第二个问题应标成证据不足，不能编造 pouch-cell 数据。
 

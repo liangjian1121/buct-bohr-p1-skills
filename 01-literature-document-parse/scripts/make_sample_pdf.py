@@ -81,10 +81,10 @@ def build_pdf() -> bytes:
         ("3. Results", 12),
         (
             "The right column reports an accuracy of 91.3% on the held-out layout "
-            "fixture. RIGHT-UNIQUE-TOKEN belongs only here. This number must stay in Results. "
-            "Accuracy is computed as Acc = n_c / n (1).",
+            "fixture. RIGHT-UNIQUE-TOKEN belongs only here. This number must stay in Results.",
             10,
         ),
+        ("Acc = n_c / n (1).", 10),
         ("4. Conclusion", 12),
         (
             "A correct parser must not splice Introduction into Results. "
