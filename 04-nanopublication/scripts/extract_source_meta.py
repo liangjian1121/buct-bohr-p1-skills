@@ -24,11 +24,13 @@ try:
 except Exception as _imp_exc:  # noqa: BLE001
     _COMMON_IMPORT_ERROR = _imp_exc
 
-DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.I)
+DOI_RE = re.compile(r"(?:https?://(?:dx\.)?doi\.org/|doi:\s*)?(10\.\d{4,9}/[-._;()/:A-Z0-9]+)", re.I)
 ARXIV_RE = re.compile(r"\barXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)", re.I)
 PMID_RE = re.compile(r"\bPMID:?\s*(\d{5,9})\b", re.I)
 PMCID_RE = re.compile(r"\bPMC\d+\b", re.I)
-YEAR_RE = re.compile(r"\b(19|20)\d{2}\b")
+ISSN_RE = re.compile(r"\bISSN:?\s*(\d{4}-\d{3}[\dXx])\b", re.I)
+YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
+URL_RE = re.compile(r"https?://[^\s<>\]\"']+", re.I)
 
 
 def as_list(val: Any) -> list[str]:
@@ -37,7 +39,7 @@ def as_list(val: Any) -> list[str]:
     if isinstance(val, list):
         return unique([str(x).strip() for x in val if str(x).strip()])
     if isinstance(val, str) and val.strip():
-        parts = re.split(r"\s*;\s*|\s+and\s+|,\s+(?=[A-Z])", val.strip())
+        parts = re.split(r"\s*;\s*|\s*；\s*|\s*、\s*|\s+and\s+|,\s+(?=[A-Z\u4e00-\u9fff])", val.strip())
         return unique([p.strip() for p in parts if p.strip()])
     return [str(val)] if str(val).strip() else []
 
@@ -74,6 +76,7 @@ def from_case(case: dict[str, Any]) -> dict[str, Any]:
             "pmcid": pick("pmcid", "PMCID"),
             "arxiv": pick("arxiv", "arxiv_id"),
             "url": pick("url", "landing_url", "paper_url"),
+            "issn": pick("issn", "ISSN"),
         },
     }
 
@@ -86,27 +89,27 @@ def from_text(text: str, pdf_meta: dict[str, Any] | None = None) -> dict[str, An
         "year": "",
         "version": "",
         "journal": "",
-        "identifiers": {"doi": "", "pmid": "", "pmcid": "", "arxiv": "", "url": ""},
+        "identifiers": {"doi": "", "pmid": "", "pmcid": "", "arxiv": "", "url": "", "issn": ""},
         "derived_from": [],
     }
     # Labeled header lines, common in example and preprint text.
     for key, pattern in {
-        "title": r"(?im)^Title:\s*(.+)$",
-        "year": r"(?im)^Year:\s*(.+)$",
-        "version": r"(?im)^Version:\s*(.+)$",
-        "journal": r"(?im)^Journal:\s*(.+)$",
+        "title": r"(?im)^(?:Title|题目|标题)\s*[:：]\s*(.+)$",
+        "year": r"(?im)^(?:Year|年份|年代)\s*[:：]\s*(.+)$",
+        "version": r"(?im)^(?:Version|版本)\s*[:：]\s*(.+)$",
+        "journal": r"(?im)^(?:Journal|期刊|杂志)\s*[:：]\s*(.+)$",
     }.items():
         m = re.search(pattern, text or "")
         if m:
             found[key] = m.group(1).strip()
             found["derived_from"].append(f"labeled_{key}")
-    m = re.search(r"(?im)^Authors?:\s*(.+)$", text or "")
+    m = re.search(r"(?im)^(?:Authors?|作者|通讯作者)\s*[:：]\s*(.+)$", text or "")
     if m:
         found["authors"] = as_list(m.group(1))
         found["derived_from"].append("labeled_authors")
     doi = DOI_RE.search(text or "")
     if doi:
-        found["identifiers"]["doi"] = doi.group(0).rstrip(".")
+        found["identifiers"]["doi"] = doi.group(1).rstrip(".")
         found["derived_from"].append("doi_regex")
     arxiv = ARXIV_RE.search(text or "")
     if arxiv:
@@ -121,15 +124,35 @@ def from_text(text: str, pdf_meta: dict[str, Any] | None = None) -> dict[str, An
     if pmcid:
         found["identifiers"]["pmcid"] = pmcid.group(0)
         found["derived_from"].append("pmcid_regex")
+    issn = ISSN_RE.search(text or "")
+    if issn:
+        found["identifiers"]["issn"] = issn.group(1)
+        found["derived_from"].append("issn_regex")
+    if not found["identifiers"].get("url"):
+        for um in URL_RE.finditer(text or ""):
+            url = um.group(0).rstrip(").,;")
+            if "doi.org" in url.lower():
+                continue
+            found["identifiers"]["url"] = url
+            found["derived_from"].append("url_regex")
+            break
     if not found["year"]:
-        # Prefer a labeled or bibliographic year near the head.
+        # Prefer a labeled or bibliographic year near the head, including '2021年'.
         head = (text or "")[:2000]
-        years = YEAR_RE.findall(head)
-        # findall with group: actually YEAR_RE has a group for century, need full match
-        years = [m.group(0) for m in YEAR_RE.finditer(head)]
-        if years:
-            found["year"] = years[0]
-            found["derived_from"].append("year_regex_head")
+        m_year = re.search(r"(?im)(?:published|accepted|copyright|©|出版|发表)\s*[:：]?\s*((?:19|20)\d{2})", head)
+        if m_year:
+            found["year"] = m_year.group(1)
+            found["derived_from"].append("year_published_cue")
+        else:
+            years = [m.group(1) for m in YEAR_RE.finditer(head)]
+            if years:
+                found["year"] = years[0]
+                found["derived_from"].append("year_regex_head")
+    # Normalize a year field that may be '2021年' or a longer date.
+    if found["year"]:
+        ym = re.search(r"((?:19|20)\d{2})", str(found["year"]))
+        if ym:
+            found["year"] = ym.group(1)
     if pdf_meta.get("title") and not found["title"]:
         found["title"] = str(pdf_meta["title"]).strip()
         found["derived_from"].append("pdfinfo_title")
@@ -160,7 +183,7 @@ def merge_meta(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
     }
     bids = dict(base.get("identifiers") or {})
     eids = dict(extra.get("identifiers") or {})
-    for key in ("doi", "pmid", "pmcid", "arxiv", "url"):
+    for key in ("doi", "pmid", "pmcid", "arxiv", "url", "issn"):
         val = first_present(bids.get(key), eids.get(key))
         if val.lower() in {"not issued", "n/a", "na", "none", "null", "-"}:
             val = ""

@@ -105,6 +105,32 @@ def check_pipeline_on_example() -> list[str]:
         assert_true(ttl.lstrip().startswith("#") or ttl.lstrip().startswith("@prefix"), "Turtle export missing prefixes")
         assert_true("@prefix" in ttl and "local:Assertion" in ttl, "Turtle export missing expected terms")
         assert_true("10.0000/example.not-official.2020" in ttl, "Turtle export missing example DOI")
+        # v5 quality: leftover sentences after initials must be split, not glued.
+        def _alone(pred):
+            return [a for a in assertions if pred(a.get("text") or "")]
+        z_only = _alone(lambda s: "did not inhibit enzyme Z" in s)
+        sel_only = _alone(lambda s: "may be selective" in s)
+        ic_only = _alone(lambda s: "IC50" in s)
+        fig_only = _alone(lambda s: s.startswith("Figure 1") or s.startswith("Fig. 1"))
+        inc_only = _alone(lambda s: "no increase in enzyme z" in s.lower())
+        assert_true(len(z_only) == 1 and "may be selective" not in (z_only[0].get("text") or ""), "enzyme Z negation was not split from the hedged selectivity claim")
+        assert_true(len(sel_only) == 1 and "did not inhibit enzyme Z" not in (sel_only[0].get("text") or ""), "hedged selectivity claim was not split out")
+        assert_true(len(ic_only) == 1 and "Figure 1" not in (ic_only[0].get("text") or ""), "IC50 'not calculated' claim was still glued to the figure sentence")
+        assert_true(len(fig_only) == 1 and "IC50" not in (fig_only[0].get("text") or ""), "figure-display claim was not split from the IC50 sentence")
+        assert_true(len(inc_only) >= 1 and all("Figure 1" not in (a.get("text") or "") and "IC50" not in (a.get("text") or "") for a in inc_only), "no-increase claim was not split into its own assertion")
+        cellular = _alone(lambda s: "Cellular assays and animal studies were not performed" in s)
+        assert_true(cellular, "shared-predicate NP coordination was dropped")
+        cell_flags = {f.get("code") for f in (cellular[0].get("quality_flags") or [])}
+        assert_true("mixed_subjects" not in cell_flags, "shared-predicate NP coordination was wrongly flagged as mixed_subjects")
+        records = list((load_json(output_dir / "assertions.records.json") or {}).get("records") or [])
+        assert_true(len(records) == len(assertions), "assertions.records.json count mismatch")
+        rec0 = records[0]
+        loc = rec0.get("evidence_location") or {}
+        assert_true(loc.get("filename") or loc.get("locator"), "records are missing evidence filename/locator")
+        assert_true((rec0.get("source") or {}).get("doi") == "10.0000/example.not-official.2020" or (rec0.get("identifiers") or {}).get("doi") == "10.0000/example.not-official.2020", "records missing DOI provenance")
+        chain = load_json(output_dir / "provenance_chain.json")
+        assert_true(len((chain or {}).get("links") or []) == len(assertions), "provenance_chain.json missing or incomplete")
+        assert_true("local:unitId" in ttl or "local:charStart" in ttl, "Turtle export missing evidence offsets or unit ids")
         notes.append(f"automatic pipeline: {len(assertions)} candidates, status={result.get('status')}")
     return notes
 
@@ -418,6 +444,62 @@ def check_scripts_invoked() -> list[str]:
     return notes
 
 
+
+def check_chinese_example() -> list[str]:
+    notes = []
+    with tempfile.TemporaryDirectory(prefix="nano-selfcheck-zh-") as tmp:
+        root = Path(tmp)
+        input_dir, work_dir, output_dir = root / "input", root / "work", root / "out"
+        _write_case(input_dir, "example-zh-not-official")
+        shutil.copy(EXAMPLES / "sample_paper_zh.md", input_dir / "sample_paper_zh.md")
+        run_pipeline(input_dir, work_dir, output_dir)
+        result = load_json(output_dir / "result.json")
+        assert_true(result.get("case_id") == "example-zh-not-official", "zh case_id not copied")
+        assert_true(result.get("official_placeholder") == "keep-me", "zh official field lost")
+        assert_true((output_dir / "result.json").is_file(), "zh run missing result.json")
+        source = load_json(output_dir / "source_metadata.json")
+        assert_true("化合物X对酶Y" in (source.get("title") or ""), f"zh title missing: {source.get('title')!r}")
+        authors = source.get("authors") or []
+        assert_true(any("张" in a or "李" in a for a in authors), f"zh authors missing: {authors!r}")
+        assert_true(str(source.get("year")) == "2021", f"zh year missing: {source.get('year')!r}")
+        assert_true((source.get("identifiers") or {}).get("doi") == "10.0000/example.zh.not-official.2021", f"zh doi missing: {source.get('identifiers')}")
+        assertions = list((load_json(output_dir / "assertions.json") or {}).get("assertions") or [])
+        assert_true(len(assertions) >= 5, f"zh produced too few assertions: {len(assertions)}")
+        texts = " || ".join(a.get("text") or "" for a in assertions)
+        assert_true("1 μM" in texts or "1 µM" in texts, "zh 1 μM claim not split")
+        assert_true("18%" in texts, "zh 18% claim missing")
+        assert_true("10 μM" in texts or "10 µM" in texts, "zh 10 μM claim not split")
+        assert_true("42%" in texts, "zh 42% claim missing")
+        assert_true("未抑制" in texts or "未报道" in texts or "不能证明" in texts, "zh negation/not-reported wording missing")
+        paper = (EXAMPLES / "sample_paper_zh.md").read_text(encoding="utf-8")
+        from common import collapse_ws
+        collapsed = collapse_ws(paper)
+        for a in assertions:
+            span = (a.get("evidence") or {}).get("span") or ""
+            if span:
+                assert_true(span in paper or collapse_ws(span) in collapsed, f"{a.get('id')} zh evidence is not an original excerpt: {span!r}")
+        notes.append(f"chinese unofficial example: {len(assertions)} candidates, status={result.get('status')}")
+    return notes
+
+
+def check_unicode_unit_binding() -> list[str]:
+    """Binding should accept µ/μ/uM variants but still return an original excerpt."""
+    notes = []
+    from common import find_span
+    hay = "After titration, 10 μM compound X reduced enzyme Y activity by 42%."
+    for needle in (
+        "10 µM compound X reduced enzyme Y activity by 42%",
+        "10 uM compound X reduced enzyme Y activity by 42%",
+        "10 μM compound X reduced enzyme Y activity by 42%",
+    ):
+        found = find_span(hay, needle)
+        assert_true(found is not None, f"unit-normalized find_span failed for {needle!r}")
+        start, end = found
+        assert_true(hay[start:end] in hay and "μM" in hay[start:end], "normalized match did not map back to the original excerpt")
+    notes.append("unicode/micro-unit evidence matching maps back to original text")
+    return notes
+
+
 def main() -> int:
     errors = []
     notes = []
@@ -433,6 +515,8 @@ def main() -> int:
         ("import-all-scripts", check_import_all_scripts),
         ("adversarial-inputs", check_adversarial_inputs),
         ("scripts-invoked", check_scripts_invoked),
+        ("chinese-example", check_chinese_example),
+        ("unicode-unit-binding", check_unicode_unit_binding),
     ]:
         try:
             notes.extend(fn())

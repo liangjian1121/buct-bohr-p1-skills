@@ -26,6 +26,7 @@
 
 - 一条断言里有两个可独立验证的主体和两套谓语，例如 “X inhibited Y and Z retained activity”。
 - `subject` 字段把本应拆开的对象写成一个无法单独核验的混合物。
+- 不要把共享同一谓语的名词并列（如 “Cellular assays and animal studies were not performed”）标成主体混淆。
 
 ### missing_source（来源缺失）
 

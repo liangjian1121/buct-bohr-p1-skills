@@ -17,9 +17,11 @@ STATUS_OK = {"success", "partial", "failed"}
 CJK_RE = re.compile(r"[一-鿿]")
 LATIN_RE = re.compile(r"[A-Za-z]")
 NUMBER_RE = re.compile(
-    r"(?<![A-Za-z])\d+(?:\.\d+)?(?:\s*[%‰])?|"
+    r"(?<![A-Za-z])\d+(?:\.\d+)?(?:\s*[%％‰])?|"
     r"n\s*=\s*\d+|pH\s*\d+(?:\.\d+)?|"
-    r"\d+\s*°C|\d+\s*μM|\d+\s*min",
+    r"\d+\s*(?:°|˚)?C|\d+\s*(?:μ|µ|u)M|\d+\s*(?:mM|nM|pM)|"
+    r"\d+(?:\.\d+)?\s*(?:min|h|hr|hours?|weeks?|days?)|"
+    r"\d+(?:\.\d+)?\s*(?:mg/kg|μg/kg|µg/kg|ng/mL|μg/mL|µg/mL)",
     re.I,
 )
 
@@ -29,7 +31,39 @@ CONDITION_CUES = (
     "in-vivo", "with n", "n =", "n=", "after ", "before ", "during ",
     "for ", "using ", "at pH", "ph ", "°c", "μm", "μg", "mg/kg",
     "patients", "mice", "rat", "cell", "assay", "condition",
-    "在", "条件下", "体外", "体内", "剂量",
+    "在", "条件下", "体外", "体内", "剂量", "浓度", "培养",
+)
+
+# Character-level normalizations used only for matching. Evidence spans always
+# remain slices of the original source text.
+_CHAR_REPLACEMENTS = (
+    ("℃", "°C"),
+    ("µ", "μ"),
+    ("％", "%"),
+    (" ", " "),
+    (" ", " "),
+    ("　", " "),
+    ("–", "-"),
+    ("—", "-"),
+    ("−", "-"),
+    ("˚", "°"),
+    ("．", "."),
+)
+ABBREV_WORD_RE = re.compile(
+    r"(?i)\b(?:fig|figs|tab|tabs|eq|eqs|ref|refs|dr|prof|vs|al|no|vol|pp|"
+    r"approx|dept|univ|inc|ltd|mr|ms|mrs|jr|sr|st|nd|rd|th)$"
+)
+LATIN_ABBREV_RE = re.compile(r"(?i)\b(?:i\.e|e\.g|cf|et al)$")
+NEW_SENTENCE_RE = re.compile(
+    r"^(?:The|This|These|Those|A|An|No|Not|In|On|At|After|Before|During|"
+    r"Under|When|If|For|With|Without|Using|Figure|Fig|Table|Results?|"
+    r"However|Moreover|Furthermore|Therefore|Thus|Hence|Additionally|"
+    r"Cellular|Animal|Selectivity|Residual|Purified|Compound|Enzyme|"
+    r"Previous|Authors?|Data|Formal)\b"
+)
+CJK_PRED_RE = re.compile(
+    r"(抑制|降低|升高|增加|减少|显示|表明|提示|证明|报道|观察|测定|导致|"
+    r"参与|具有|不是|未能|没有|未报道|未抑制|未计算|未进行|保持|保留|证实)"
 )
 
 
@@ -159,12 +193,73 @@ def extract_numbers(text: str) -> list[str]:
     return unique([m.group(0).strip() for m in NUMBER_RE.finditer(text or "")])
 
 
+def normalize_for_match(text: str) -> tuple[str, list[int]]:
+    """Return a match-normalized string and a map from each norm index to original index."""
+    out_chars: list[str] = []
+    index_map: list[int] = []
+    i = 0
+    raw = text or ""
+    while i < len(raw):
+        replaced = False
+        # Micro-unit spelling uM / uM already handled after char replacements via regex below.
+        for src, dst in _CHAR_REPLACEMENTS:
+            if raw.startswith(src, i):
+                for j, ch in enumerate(dst):
+                    out_chars.append(ch)
+                    index_map.append(i if j == 0 else i + min(j, len(src) - 1))
+                i += len(src)
+                replaced = True
+                break
+        if replaced:
+            continue
+        out_chars.append(raw[i])
+        index_map.append(i)
+        i += 1
+    norm = "".join(out_chars)
+    # Map ASCII uM to μM for unit matching without touching words like "maximum".
+    def _um_fix(s: str, mapping: list[int]) -> tuple[str, list[int]]:
+        chars = list(s)
+        new_s: list[str] = []
+        new_m: list[int] = []
+        k = 0
+        while k < len(chars):
+            if chars[k] in {"u", "U"} and k + 1 < len(chars) and chars[k + 1] in {"M", "m"}:
+                prev = chars[k - 1] if k else " "
+                if not prev.isalpha():
+                    new_s.append("μ")
+                    new_m.append(mapping[k])
+                    new_s.append("M")
+                    new_m.append(mapping[k + 1])
+                    k += 2
+                    continue
+            new_s.append(chars[k])
+            new_m.append(mapping[k])
+            k += 1
+        return "".join(new_s), new_m
+    norm, index_map = _um_fix(norm, index_map)
+    return norm, index_map
+
+
+def _span_from_norm(index_map: list[int], start: int, length: int, original_len: int) -> tuple[int, int] | None:
+    if start < 0 or length <= 0 or start >= len(index_map):
+        return None
+    end_idx = start + length - 1
+    if end_idx >= len(index_map):
+        return None
+    a = index_map[start]
+    b = index_map[end_idx] + 1
+    if a < 0 or b > original_len or a >= b:
+        return None
+    return a, b
+
+
 def find_span(haystack: str, needle: str) -> tuple[int, int] | None:
     """Return the first (start, end) of needle in haystack.
 
-    Prefer an exact character match. Fall back to case-insensitive or
-    whitespace-flexible matches, but always return a slice of haystack
-    so the evidence text stays an original excerpt.
+    Prefer an exact character match. Fall back to case-insensitive,
+    whitespace-flexible, or punctuation/micro-unit-normalized matches,
+    but always return a slice of haystack so the evidence text stays an
+    original excerpt.
     """
     if not haystack or not needle:
         return None
@@ -173,12 +268,34 @@ def find_span(haystack: str, needle: str) -> tuple[int, int] | None:
         return idx, idx + len(needle)
     idx = haystack.lower().find(needle.lower())
     if idx >= 0:
+        # Needle length may differ in case-only matches but characters align 1:1.
         return idx, idx + len(needle)
     compact_h = collapse_ws(haystack)
     compact_n = collapse_ws(needle)
     loc = compact_h.lower().find(compact_n.lower()) if compact_n else -1
     if loc >= 0:
-        return _map_compact_span(haystack, compact_h, loc, len(compact_n))
+        found = _map_compact_span(haystack, compact_h, loc, len(compact_n))
+        if found:
+            return found
+    hay_n, hay_map = normalize_for_match(haystack)
+    nee_n, _ = normalize_for_match(needle)
+    if nee_n:
+        loc = hay_n.find(nee_n)
+        if loc < 0:
+            loc = hay_n.lower().find(nee_n.lower())
+        if loc >= 0:
+            found = _span_from_norm(hay_map, loc, len(nee_n), len(haystack))
+            if found:
+                return found
+        compact_h2 = collapse_ws(hay_n)
+        compact_n2 = collapse_ws(nee_n)
+        loc = compact_h2.lower().find(compact_n2.lower()) if compact_n2 else -1
+        if loc >= 0:
+            # Map compact normalized span back through hay_n to original.
+            found_n = _map_compact_span(hay_n, compact_h2, loc, len(compact_n2))
+            if found_n:
+                a, b = found_n
+                return _span_from_norm(hay_map, a, b - a, len(haystack))
     return None
 
 
@@ -231,3 +348,98 @@ def local_uri_token(text: str) -> str:
     token = re.sub(r"[^A-Za-z0-9._-]+", "-", (text or "").strip())
     token = token.strip("-") or "item"
     return token[:80]
+
+
+
+def numbers_match(num_a: str, haystack: str) -> bool:
+    """True if a recorded number/unit appears in haystack, allowing μ/µ/u and %/％ variants."""
+    if not num_a:
+        return False
+    if collapse_ws(num_a).lower() in collapse_ws(haystack).lower() or num_a in haystack:
+        return True
+    na, _ = normalize_for_match(num_a)
+    hb, _ = normalize_for_match(haystack)
+    return collapse_ws(na).lower() in collapse_ws(hb).lower()
+
+
+def content_tokens(text: str) -> list[str]:
+    stop = {
+        "the", "a", "an", "of", "and", "or", "each", "this", "that", "these", "those",
+        "for", "to", "in", "on", "by", "with", "from", "is", "are", "was", "were",
+        "be", "as", "at", "its", "their", "than", "into",
+        "的", "了", "与", "及", "和", "或", "在", "中", "对",
+    }
+    tokens = re.findall(r"[A-Za-z][A-Za-z0-9\-]+|[一-鿿]{1,8}", text or "")
+    return [tok for tok in tokens if tok.lower() not in stop and len(tok) > 1]
+
+
+def looks_like_clause(text: str) -> bool:
+    t = (text or "").strip()
+    if not t:
+        return False
+    words = t.split()
+    if len(words) < 3 and not CJK_PRED_RE.search(t) and not re.search(r"[一-鿿]{4,}", t):
+        return False
+    if CJK_PRED_RE.search(t):
+        return True
+    if re.search(
+        r"\b(is|are|was|were|be|been|being|have|has|had|do|does|did|"
+        r"inhibit(?:s|ed|ing)?|reduce(?:s|d)?|increase(?:s|d)?|retain(?:s|ed)?|"
+        r"show(?:s|ed|n)?|suggest(?:s|ed)?|indicate(?:s|d)?|report(?:s|ed)?|"
+        r"associat(?:e|ed|es|ing)|participat(?:e|es|ed)|measur(?:e|ed|es)|"
+        r"incubate[ds]?|perform(?:ed|s)?|observe[ds]?|calculate[ds]?|"
+        r"establish(?:es|ed)?|remain(?:s|ed)|can|may|might|state[sd]?|"
+        r"required|unclear|not)\b",
+        t,
+        re.I,
+    ):
+        return True
+    return bool(re.search(r"[一-鿿]{6,}", t) and re.search(r"[。！？；，]", t + "。"))
+
+
+def is_abbrev_ending(text: str, next_chunk: str | None) -> bool:
+    """Return True if a trailing period should not start a new sentence."""
+    t = (text or "").rstrip()
+    if not t.endswith("."):
+        return False
+    last = t.split()[-1] if t.split() else t
+    core = last[:-1]
+    core_stripped = core.replace(".", "")
+    if LATIN_ABBREV_RE.search(core) or ABBREV_WORD_RE.fullmatch(core_stripped):
+        # "No." as abbreviation vs "No increase..." handled by next_chunk.
+        nxt = (next_chunk or "").lstrip()
+        if core_stripped.lower() == "no" and nxt and NEW_SENTENCE_RE.match(nxt):
+            return False
+        return True
+    if re.fullmatch(r"[A-Z]\.", last) or re.fullmatch(r"[A-Z]\.[A-Z]\.", last):
+        nxt = (next_chunk or "").lstrip()
+        if not nxt:
+            return True
+        # "enzyme Y. The authors" / "enzyme Y. A formal IC50" start new sentences.
+        # "A. Example" should stay together as an initial plus surname.
+        if NEW_SENTENCE_RE.match(nxt):
+            return False
+        return True
+    return False
+
+
+def split_sentences(text: str) -> list[str]:
+    """Split a paragraph into sentences, without treating 'enzyme Y.' as an abbreviation."""
+    text = normalize_space(text)
+    if not text:
+        return []
+    raw_parts = re.split(r"(?<=[。！？；])|(?<=[.!?])\s+", text)
+    raw_parts = [p.strip() for p in raw_parts if p and p.strip()]
+    if not raw_parts:
+        return []
+    merged: list[str] = []
+    buf = raw_parts[0]
+    for nxt in raw_parts[1:]:
+        if is_abbrev_ending(buf, nxt):
+            buf = buf + " " + nxt
+        else:
+            merged.append(buf.strip())
+            buf = nxt
+    if buf.strip():
+        merged.append(buf.strip())
+    return [p for p in merged if p]

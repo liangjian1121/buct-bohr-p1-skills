@@ -20,27 +20,29 @@ if str(SCRIPT_DIR) not in sys.path:
 
 _COMMON_IMPORT_ERROR = None
 try:
-    from common import collapse_ws, extract_numbers, load_json, load_relation_vocab, write_json  # noqa: E402
+    from common import collapse_ws, extract_numbers, load_json, load_relation_vocab, looks_like_clause, numbers_match, write_json  # noqa: E402
 except Exception as _imp_exc:  # noqa: BLE001
     _COMMON_IMPORT_ERROR = _imp_exc
 
-OVERBROAD_ASSERT = re.compile(r"\b(all|always|never|every|prove[sd]?|proven|certainly|definitely|universal)\b", re.I)
-HEDGE_SRC = re.compile(r"\b(may|might|suggest(?:s|ed)?|appear(?:s|ed)?|possible|indicate(?:s|d)?)\b", re.I)
+OVERBROAD_ASSERT = re.compile(
+    r"\b(all|always|never|every|prove[sd]?|proven|certainly|definitely|universal)\b|全部|所有|总是|一定|证明了",
+    re.I,
+)
+HEDGE_SRC = re.compile(
+    r"\b(may|might|suggest(?:s|ed)?|appear(?:s|ed)?|possible|indicate(?:s|d)?)\b|可能|提示|似乎",
+    re.I,
+)
 NEG_SRC = re.compile(
     r"\b(did not|do not|does not|was not|were not|not reported|not calculated|not performed|"
-    r"not established|no increase|no significant)\b",
+    r"not established|no increase|no significant)\b|未报道|未计算|未进行|未抑制|不能证明|没有",
     re.I,
 )
-HUMAN_RE = re.compile(r"\b(human|humans|patient|patients|clinical)\b", re.I)
-VITRO_RE = re.compile(r"\b(in vitro|in-vitro|assay|purified enzyme|laboratory)\b", re.I)
-MIXED_RE = re.compile(
-    r"\b(?:and|but|whereas)\b.+\b(?:inhibit|reduce|retain|increase|show|suggest|establish|remain|did not|was not|were not)\w*\b",
-    re.I,
-)
+HUMAN_RE = re.compile(r"\b(human|humans|patient|patients|clinical)\b|人体|患者|临床", re.I)
+VITRO_RE = re.compile(r"\b(in vitro|in-vitro|assay|purified enzyme|laboratory)\b|体外|实验室测定", re.I)
 CONDITION_PATTERNS = [
-    r"\d+\s*°C",
+    r"\d+\s*(?:°|˚)?C",
     r"n\s*=\s*\d+",
-    r"\d+\s*μM",
+    r"\d+(?:\.\d+)?\s*(?:μ|µ|u)M",
     r"\d+\s*min",
     r"pH\s*\d+(?:\.\d+)?",
     r"\bin vitro\b",
@@ -51,6 +53,11 @@ CONDITION_PATTERNS = [
     r"the same (?:assay )?conditions",
     r"the stated assay conditions",
     r"technical replicates",
+    r"体外",
+    r"体内",
+    r"实验室测定",
+    r"相同条件(?:下)?",
+    r"人体中",
 ]
 
 
@@ -108,7 +115,7 @@ def check_evidence(assertion: dict[str, Any], ev: dict[str, Any], source_text: s
         flags.append(flag("insufficient_evidence", "Recorded evidence span was not found as a continuous excerpt in the source text."))
     missing_nums = []
     for num in extract_numbers(assertion.get("text") or ""):
-        if collapse_ws(num).lower() not in collapse_ws(span).lower() and num not in span:
+        if not numbers_match(num, span):
             missing_nums.append(num)
     if missing_nums:
         flags.append(flag("insufficient_evidence", "Assertion numbers not present in the evidence span: " + ", ".join(missing_nums)))
@@ -155,7 +162,7 @@ def check_relation(assertion: dict[str, Any], ev_or_unit: str, allowed: set[str]
     if rel and rel not in allowed:
         flags.append(flag("wrong_relation", f"Relation '{rel}' is not in the Skill-local controlled vocabulary."))
     src = ev_or_unit or text
-    if re.search(r"\b(associat\w*|correlat\w*)\b", src, re.I) and rel == "causes":
+    if re.search(r"\b(associat\w*|correlat\w*)\b|相关|关联", src, re.I) and rel == "causes":
         flags.append(flag("wrong_relation", "Source wording is associative, but the relation was recorded as causes."))
     if HEDGE_SRC.search(src) and rel == "causes":
         flags.append(flag("wrong_relation", "Source wording is hedged, but the relation was recorded as causes."))
@@ -169,18 +176,41 @@ def check_relation(assertion: dict[str, Any], ev_or_unit: str, allowed: set[str]
     return flags
 
 
+def _clause_parts(text: str) -> list[str]:
+    parts = re.split(
+        r",\s+and\s+|\s+but\s+|\s+whereas\s+|\s+however,\s+|，但|，并且|，而且|，同时|，而",
+        text or "",
+        flags=re.I,
+    )
+    return [p.strip() for p in parts if p and p.strip()]
+
+
 def check_mixed(assertion: dict[str, Any]) -> list[dict[str, str]]:
     flags = []
     text = assertion.get("text") or ""
-    # Two independently verifiable predicates joined by and/but/whereas.
-    if MIXED_RE.search(text) and re.search(r"\b(?:and|but|whereas)\b", text, re.I):
-        # Ignore simple NP coordination such as "enzyme Y and enzyme Z were incubated".
-        if re.search(r",\s+and\s+|\band\b.+(?:inhibit|reduce|retain|increase|show|suggest|establish|remain|did not|does not|do not|was not|were not)", text, re.I):
+    # Only flag clause-level coordination. "Cellular assays and animal studies were not
+    # performed" is a single predicate over coordinated noun phrases, not two claims.
+    parts = _clause_parts(text)
+    # Bare "and" is mixed only when BOTH sides are independent clauses, e.g.
+    # "X inhibited Y and did not inhibit Z". Do not treat coordinated noun
+    # phrases that share one predicate as mixed subjects.
+    if len(parts) <= 1 and re.search(r"\s+and\s+", text) and not re.search(r",\s+and\s+", text, re.I):
+        left, right = re.split(r"\s+and\s+", text, maxsplit=1, flags=re.I)
+        try:
+            both = looks_like_clause(left) and looks_like_clause(right)
+        except Exception:
+            both = False
+        if both:
+            parts = [left.strip(), right.strip()]
+    if len(parts) >= 2:
+        try:
+            clauseish = [looks_like_clause(p) for p in parts]
+        except Exception:
+            clauseish = [bool(re.search(r"\b(?:is|are|was|were|did not|inhibit|reduce)\b", p, re.I)) for p in parts]
+        if sum(1 for ok in clauseish if ok) >= 2:
             flags.append(flag("mixed_subjects", "Assertion still contains coordinated independent clauses that should be split."))
-    elif re.search(r"\b(?:but|whereas)\b", text, re.I) and MIXED_RE.search(text):
-        flags.append(flag("mixed_subjects", "Assertion still mixes contrasting independent clauses."))
     subj = assertion.get("subject") or ""
-    if re.search(r"\band\b", subj) and re.search(r"\band\b.+\b(?:inhibit|reduce|retain|increase)\w*\b", text, re.I):
+    if re.search(r"\band\b", subj) and len(_clause_parts(text)) >= 2:
         flags.append(flag("mixed_subjects", "Subject field combines multiple entities that appear with distinct predicates."))
     return flags
 

@@ -21,20 +21,27 @@ if str(SCRIPT_DIR) not in sys.path:
 
 _COMMON_IMPORT_ERROR = None
 try:
-    from common import load_json, load_relation_vocab, normalize_space, unique, write_json  # noqa: E402
+    from common import load_json, load_relation_vocab, looks_like_clause, normalize_space, split_sentences, unique, write_json  # noqa: E402
 except Exception as _imp_exc:  # noqa: BLE001
     _COMMON_IMPORT_ERROR = _imp_exc
 
 PREFIX_RE = re.compile(
     r"^(?P<prefix>(?:In|Under|After|Before|During|Following|When|If|For|With|Without|"
     r"Using|At|Among|Within|On|From|By|Afterward|"
-    r"在[^，。]{1,40}(?:中|下|时|内)|当[^，。]{1,40}时)\s+.{0,80}?,)\s+",
+    r"在[^，。]{1,40}(?:中|下|时|内|条件下)|当[^，。]{1,40}时)\s+.{0,80}?,)\s+",
     re.I,
 )
 COORD_SPLIT_RE = re.compile(
-    r"(?:,\s+and\s+|; ?and\s+|\s+but\s+|\s*,\s+but\s+|\s+whereas\s+|"
-    r"\s*,\s+whereas\s+|\s+however,\s+|\s+although\s+|"
-    r"\s+；\s*|\s+，但\s+|\s+，而\s+|\s+，同时\s+)",
+    r"(?:,\s+and\s+|; ?and\s+|\s+and then\s+|\s+but\s+|\s*,\s+but\s+|"
+    r"\s+whereas\s+|\s*,\s+whereas\s+|\s+however,\s+|\s+although\s+|"
+    r",\s+while\s+|\s+;\s+while\s+|"
+    r"\s+；\s*|\s+，但\s+|\s+，而\s+|\s+，同时\s+|\s+，并且\s+|"
+    r"\s+，而且\s+|\s+，此外\s+|\s+，另外\s+)",
+    re.I,
+)
+CAUSAL_SPLIT_RE = re.compile(
+    r",?\s+(?:therefore|thus|hence|consequently|as a result),?\s+|"
+    r"\s+，(?:因此|从而|所以)\s*",
     re.I,
 )
 COORD_NP_RE = re.compile(
@@ -56,11 +63,15 @@ METADATA_RE = re.compile(
     re.I,
 )
 BANNER_RE = re.compile(r"UNOFFICIAL EXAMPLE|EXAMPLE ONLY|not an official contest case", re.I)
-HEDGE_RE = re.compile(r"\b(may|might|suggest(?:s|ed)?|appear(?:s|ed)?|possible|indicate(?:s|d)?|can)\b", re.I)
+HEDGE_RE = re.compile(
+    r"\b(may|might|suggest(?:s|ed)?|appear(?:s|ed)?|possible|indicate(?:s|d)?|can)\b|"
+    r"可能|提示|似乎|表明",
+    re.I,
+)
 NEG_RE = re.compile(
     r"\b(did not|do not|does not|was not|were not|not reported|not calculated|"
     r"not performed|not examined|not established|no increase|no significant|"
-    r"never|neither|cannot|can't|未|不|没有|并非)\b",
+    r"never|neither|cannot|can't)\b|未报道|未计算|未进行|未抑制|不能证明|没有|并非|未能",
     re.I,
 )
 COMPLEMENT_RE = re.compile(
@@ -72,10 +83,15 @@ COMPLEMENT_RE = re.compile(
 
 
 def likely_clause(text: str) -> bool:
-    t = (text or "").strip()
-    if len(t.split()) < 3 and not re.search(r"[一-鿿]{4,}", t):
-        return False
-    return bool(VERB_RE.search(t))
+    try:
+        return looks_like_clause(text)
+    except Exception:
+        t = (text or "").strip()
+        if len(t.split()) < 3 and not re.search(r"[一-鿿]{4,}", t):
+            return False
+        return bool(VERB_RE.search(t) or re.search(
+            r"(抑制|降低|升高|增加|减少|显示|表明|提示|证明|报道|未报道|未抑制)", t
+        ))
 
 
 def leading_prefix(text: str) -> tuple[str, str]:
@@ -192,7 +208,7 @@ def guess_relation(text: str, vocab: list[dict[str, Any]]) -> tuple[str, bool]:
 
 def guess_polarity(text: str, relation: str) -> str:
     if NEG_RE.search(text) or relation in {"not_reported", "no_effect"}:
-        if "not reported" in text.lower() or "not calculated" in text.lower() or "not performed" in text.lower() or "not established" in text.lower():
+        if any(s in text.lower() for s in ("not reported", "not calculated", "not performed", "not established")) or any(s in text for s in ("未报道", "未计算", "未进行", "不能证明")):
             return "absent"
         return "negative"
     if HEDGE_RE.search(text) or relation == "suggests":
@@ -218,6 +234,14 @@ def guess_subject_object(text: str) -> tuple[str, str]:
     if m2:
         subj = m2.group("subj").strip()
         obj = m2.group("obj").strip(" .")
+        return subj, obj
+    m3 = re.search(
+        r"^(?P<subj>.{1,40}?)(?:将|使|对)?(?P<obj>.{1,40}?)(?P<verb>抑制|降低|升高|增加|减少|未抑制)(?:了|了了)?(?P<rest>.*)$",
+        re.sub(r"[。．.]$", "", main),
+    )
+    if m3:
+        subj = m3.group("subj").strip(" ，,")
+        obj = (m3.group("obj") + (m3.group("rest") or "")).strip(" ，,")
     return subj, obj
 
 
@@ -226,14 +250,16 @@ def extract_conditions(text: str, prefix: str) -> list[str]:
     if prefix:
         found.append(prefix.strip(" ,"))
     for pat in [
-        r"\d+\s*°C",
+        r"\d+\s*(?:°|˚)?C",
         r"n\s*=\s*\d+",
-        r"\d+\s*μM",
+        r"\d+(?:\.\d+)?\s*(?:μ|µ|u)M",
+        r"\d+(?:\.\d+)?\s*(?:mM|nM|pM)",
         r"\d+\s*min",
         r"pH\s*\d+(?:\.\d+)?",
         r"\bin vitro\b",
         r"\bin-vitro\b",
         r"\bin vivo\b",
+        r"\bin-vivo\b",
         r"\bin humans\b",
         r"laboratory assay",
         r"follow-up titration",
@@ -241,6 +267,12 @@ def extract_conditions(text: str, prefix: str) -> list[str]:
         r"vehicle control",
         r"the same (?:assay )?conditions",
         r"the stated assay conditions",
+        r"体外",
+        r"体内",
+        r"实验室测定",
+        r"相同条件(?:下)?",
+        r"人体中",
+        r"后续滴定",
     ]:
         for m in re.finditer(pat, text, re.I):
             found.append(m.group(0))
@@ -265,8 +297,17 @@ def should_skip(unit: dict[str, Any]) -> bool:
 
 def candidate_units(units: list[dict[str, Any]]) -> list[dict[str, Any]]:
     sentences = [u for u in units if u.get("kind") == "sentence" and not should_skip(u)]
-    if sentences:
-        return sentences
+    sentence_parents = {u.get("parent_unit_id") for u in sentences if u.get("parent_unit_id")}
+    orphans = [
+        u for u in units
+        if u.get("kind") == "paragraph"
+        and not should_skip(u)
+        and u.get("unit_id") not in sentence_parents
+    ]
+    combined = sentences + orphans
+    combined.sort(key=lambda u: u.get("unit_id") or "")
+    if combined:
+        return combined
     return [u for u in units if u.get("kind") in {"paragraph", "sentence"} and not should_skip(u)]
 
 
@@ -308,18 +349,100 @@ def make_assertion(idx: int, text: str, unit: dict[str, Any], vocab: list[dict[s
     }
 
 
+def split_zh_complements(text: str) -> list[str] | None:
+    """Split '不能证明X安全、有效或具有选择性' style complements without inventing wording."""
+    raw = text.strip().rstrip("。．.")
+    m = re.match(
+        r"^(?P<head>.{4,160}?(?:不能证明|不能表明|未证明|数据不能证明))(?P<sub>.+?)(?:在(?P<scope>[^，,]{1,20})中)?(?:是|为|具有)?(?P<a>[^、，,]+?)[、，,]\s*(?P<b>[^、，,]+?)[、，,]?\s*(?:或|或者)\s*(?P<c>.+)$",
+        raw,
+    )
+    if not m:
+        return None
+    head = m.group("head")
+    sub = m.group("sub") or ""
+    scope = m.group("scope") or ""
+    items = [m.group("a").strip(), m.group("b").strip(), m.group("c").strip(" 。.")]
+    if any(len(x) < 1 or len(x) > 40 for x in items):
+        return None
+    scope_bit = f"在{scope}中" if scope else ""
+    out = []
+    for item in items:
+        chunk = f"{head}{sub}{scope_bit}{item}。"
+        out.append(normalize_space(chunk))
+    return out if len(out) > 1 else None
+
+
+def split_causal(text: str) -> list[str] | None:
+    prefix, rest = leading_prefix(text)
+    work = rest or text
+    m = CAUSAL_SPLIT_RE.search(work)
+    if not m:
+        return None
+    left = work[:m.start()].strip(" ,，")
+    right = work[m.end():].strip(" ,，")
+    if not (likely_clause(left) and likely_clause(right)):
+        return None
+    out = []
+    for part in (left, right):
+        out.append(join_prefix(prefix, part) if prefix else ensure_period(capfirst(part)))
+    return out
+
+
+
+def split_measurement_and(text: str) -> list[str] | None:
+    """Split 'inhibited Y by 18% at 1 μM and by 42% at 10 μM' into two measurable claims."""
+    prefix, rest = leading_prefix(text)
+    work = rest or text
+    m = re.search(
+        r"^(?P<head>.+?)\b(?P<first>by\s+\d+(?:\.\d+)?\s*%(?:\s+at\s+\d+(?:\.\d+)?\s*(?:μ|µ|u)?M)?)\s+and\s+(?P<second>(?:by\s+)?\d+(?:\.\d+)?\s*%(?:\s+at\s+\d+(?:\.\d+)?\s*(?:μ|µ|u)?M)?)\s*(?P<tail>.*)$",
+        work,
+        re.I,
+    )
+    if not m:
+        return None
+    head = m.group("head").strip()
+    first = m.group("first").strip()
+    second = m.group("second").strip()
+    tail = (m.group("tail") or "").strip()
+    if not re.match(r"(?i)^by\b", second):
+        if re.match(r"^\d", second):
+            second = "by " + second
+        else:
+            return None
+    if not head or first.lower() == second.lower():
+        return None
+    a = normalize_space(f"{head} {first} {tail}".strip())
+    b = normalize_space(f"{head} {second} {tail}".strip())
+    if a == b or not likely_clause(a) or not likely_clause(b):
+        return None
+    return [
+        join_prefix(prefix, a) if prefix else ensure_period(a),
+        join_prefix(prefix, b) if prefix else ensure_period(b),
+    ]
+
+
 def split_unit(unit: dict[str, Any], vocab: list[dict[str, Any]], start_idx: int) -> list[dict[str, Any]]:
     text = normalize_space(unit.get("text") or "")
     if not text:
         return []
-    pieces = split_coordinated(text)
+    # Re-split leftover multi-sentence units (e.g. 'enzyme Y. The authors').
+    try:
+        sentences = split_sentences(text) or [text]
+    except Exception:
+        sentences = [text]
     expanded: list[str] = []
-    for piece in pieces:
-        comps = split_complements(piece)
-        if comps and len(comps) > 1:
-            expanded.extend(comps)
-        else:
-            expanded.append(piece)
+    for sent in sentences:
+        pieces = split_coordinated(sent)
+        for piece in pieces:
+            comps = split_complements(piece) or split_zh_complements(piece) or split_measurement_and(piece)
+            if comps and len(comps) > 1:
+                expanded.extend(comps)
+                continue
+            causal = split_causal(piece)
+            if causal and len(causal) > 1:
+                expanded.extend(causal)
+            else:
+                expanded.append(piece)
     # Deduplicate while preserving order.
     seen = set()
     unique_pieces = []

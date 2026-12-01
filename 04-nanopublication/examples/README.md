@@ -7,6 +7,7 @@
 - `sample_case.json`：示例 `case_id` 为 `example-not-official`，并带占位字段 `output_contract.official_placeholder = keep-me`，用于检查官方字段是否被保留。其中的标题、作者、年份和 DOI 也是示例元数据，不是真实论文。
 - `sample_task.md`：要求做断言拆解、证据绑定、来源记录和质量检查。
 - `sample_paper.md`：自撰示例短文，含复合句、条件、否定、模糊措辞、未报道项和并列测量。
+- `sample_paper_zh.md`：另写的中文非官方示例，用于检查中文条件句、并列测量和来源标签，同样不是正式案例。
 - `sample_assertions.good.json`、`sample_assertions.bad.json`：仅用于本地自检的示例断言（含约 20 条可复用样例和若干故意出错的断言），同样不是正式答案。
 
 ## 调用

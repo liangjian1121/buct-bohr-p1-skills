@@ -43,7 +43,7 @@ python "$SKILL_ROOT/scripts/write_result.py" \
 python scripts/selfcheck_example.py
 ```
 
-自检覆盖示例短文、示例正/误断言、空输入，以及（在临时目录中生成的）合成 JATS、内嵌正文、残缺 JSON 和模拟 `/app/submission` 安装。通过与否都不是赛事成绩。
+自检覆盖示例短文、示例正/误断言、空输入、中文非官方短文，以及（在临时目录中生成的）合成 JATS、内嵌正文、残缺 JSON 和模拟 `/app/submission` 安装。还会检查句界拆分、记录文件中的来源定位，以及 μ/µ/uM 匹配仍能回到原文切片。通过与否都不是赛事成绩。
 
 ## 依赖
 

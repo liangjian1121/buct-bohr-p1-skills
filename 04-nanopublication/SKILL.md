@@ -16,6 +16,8 @@ description: >
 
 本 Skill 选择的突破方向是一条可运行的最小闭环：**断言拆解 → 最小充分证据绑定 → 来源元数据 → 质量检查 → JSON/Markdown/Turtle 导出**。它不是完整的已签名 Nanopublication.org 系统。Turtle 只在运行时写成 `/app/output/assertions.ttl` 的 UTF-8 文本，Skill 资源树中不放 `.xml`。
 
+相对只做崩溃防护的版本，拆解与导出还做了这些更严格的处理：在 `enzyme Y.` / `Enzyme W.` 这类实体缩写后仍按句切开，避免把相邻结论粘成一条；单句段落也会进入候选，避免只因同篇其他段落被切句而漏掉；并列测量（如 1 μM / 18% 与 10 μM / 42%）和中文“不能证明安全、有效或……”会拆成可单独判断的断言；证据绑定在措辞略有调整时，只回退到覆盖必要数字与线索的**原文连续窗口**，不编造摘录；`assertions.records.json` 与 `provenance_chain.json` 写入完整的页码/单元/偏移和论文标识符，便于追回原文。质量检查会抓住仍混在一起的独立小句，但不会把“Cellular assays and animal studies were not performed”这类共享谓语的名词并列误标为主体混淆。
+
 ## 何时调用
 
 用户或案例要求做 Nanopublication、把结论拆成可验证断言、为断言绑定证据、记录论文来源，或导出可机器读取的知识单元时，应加载本 Skill 并走下面的流程。脚本负责切分候选、在原文中定位精确摘录、抽取已出现的元数据、做可复现的质量检查并写出结果骨架；你负责对照原文复核、拆开仍混在一起的断言、补回被丢掉的条件，并删掉任何离开原文的句子。
@@ -84,6 +86,8 @@ python "$SKILL_ROOT/scripts/write_result.py" \
 | 文件 | 作用 |
 |------|------|
 | `assertions.json` | 断言、主体与关系、证据片段、位置、来源、置信依据、质量标记 |
+| `assertions.records.json` | 每条断言的扁平记录，含证据位置和来源标识符 |
+| `provenance_chain.json` | 断言→证据定位→论文元数据的追溯链 |
 | `assertions.md` | 便于人工复核的可读导出 |
 | `assertions.ttl` | 运行时生成的 UTF-8 Turtle，便于机器解析；不是已签名 nanopub |
 | `source_metadata.json` | 论文、作者、年份、版本、标识符和源文件 |

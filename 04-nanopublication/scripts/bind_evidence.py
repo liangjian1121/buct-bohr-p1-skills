@@ -24,10 +24,13 @@ try:
     from common import (  # noqa: E402
         CONDITION_CUES,
         collapse_ws,
+        content_tokens,
         extract_numbers,
         find_span,
         load_json,
         normalize_space,
+        numbers_match,
+        split_sentences,
         write_json,
     )
 except Exception as _imp_exc:  # noqa: BLE001
@@ -128,20 +131,24 @@ def shrink_span(container: str, start: int, end: int, assertion: dict[str, Any])
             required.append(m.group(0))
     # Keep at least the sentence that covers required tokens when the span is a whole paragraph.
     # Only shrink if span is clearly longer than the assertion and contains multiple sentences.
-    sentences = [s.strip() for s in re.split(
-        r"(?<=[。！？.!?])\s+|(?:,\s+and\s+)|(?:\s+but\s+)|(?:\s+whereas\s+)",
-        span,
-    ) if s and s.strip()]
+    try:
+        sentences = split_sentences(span)
+    except Exception:
+        sentences = []
+    if len(sentences) <= 1:
+        sentences = [s.strip() for s in re.split(
+            r"(?<=[。！？.!?])\s+|(?:,\s+and\s+)|(?:\s+but\s+)|(?:\s+whereas\s+)",
+            span,
+        ) if s and s.strip()]
     if len(sentences) <= 1:
         return start, end, "kept_single_sentence"
     # Choose the shortest consecutive sentence window that still contains required tokens present in the span.
-    tokens = [t for t in required if t and collapse_ws(t).lower() in collapse_ws(span).lower()]
+    tokens = [tok for tok in required if tok and numbers_match(tok, span)]
     if not tokens:
         return start, end, "no_required_tokens_to_shrink"
 
     def window_ok(chunk: str) -> bool:
-        low = collapse_ws(chunk).lower()
-        return all(collapse_ws(t).lower() in low for t in tokens)
+        return all(numbers_match(tok, chunk) for tok in tokens)
 
     best = None
     for i in range(len(sentences)):
@@ -165,7 +172,7 @@ def sufficiency(assertion: dict[str, Any], span: str) -> tuple[str, list[str]]:
         return "not_found", ["evidence span is empty"]
     missing_nums = []
     for num in extract_numbers(atext):
-        if collapse_ws(num).lower() not in collapse_ws(span).lower() and num not in span:
+        if not numbers_match(num, span):
             missing_nums.append(num)
     if missing_nums:
         notes.append("numbers in the assertion missing from the span: " + ", ".join(missing_nums))
@@ -186,6 +193,98 @@ def sufficiency(assertion: dict[str, Any], span: str) -> tuple[str, list[str]]:
         notes.append("some recorded conditions are absent from the span")
         return "partial", notes
     return "minimal", notes or ["span is an exact source excerpt covering the assertion's key numbers and wording"]
+
+
+
+def required_cues(assertion: dict[str, Any]) -> list[str]:
+    cues: list[str] = []
+    cues.extend(extract_numbers(assertion.get("text") or ""))
+    for field in (assertion.get("subject"), assertion.get("object")):
+        if field:
+            cues.extend(content_tokens(str(field))[:6])
+    text = assertion.get("text") or ""
+    for pat in (
+        r"\bdid not\b", r"\bdo not\b", r"\bnot reported\b", r"\bmay\b", r"\bsuggest\b",
+        r"\bin vitro\b", r"\bin-vivo\b", r"\bin vivo\b", r"\bin humans\b",
+        r"未报道", r"未抑制", r"不能证明", r"可能", r"体外", r"体内",
+    ):
+        m = re.search(pat, text, re.I)
+        if m:
+            cues.append(m.group(0))
+    return [c for c in cues if c]
+
+
+def covering_window(maps: list[dict[str, Any]], assertion: dict[str, Any], prefer_unit: str | None = None) -> dict[str, Any] | None:
+    """Find the shortest exact source window that covers required numbers and cues.
+
+    The returned span is always a contiguous slice of source text. If required
+    numbers cannot be found, return None rather than inventing an excerpt.
+    """
+    cues = required_cues(assertion)
+    nums = extract_numbers(assertion.get("text") or "")
+    claim_tokens = content_tokens(assertion.get("text") or "")
+    if not cues and not nums and not claim_tokens:
+        return None
+    corpus = " ".join((m.get("text") or "") for m in maps)
+    missing_claim = [tok for tok in claim_tokens if tok.lower() not in corpus.lower() and not numbers_match(tok, corpus)]
+    # If the assertion introduces multiple tokens absent from the source, do not
+    # invent a nearby excerpt (e.g. an unsourced 'cured disease' claim).
+    if len(missing_claim) >= 2:
+        return None
+    ordered = []
+    if prefer_unit:
+        ordered.extend([m for m in maps if m.get("unit_id") == prefer_unit])
+    ordered.extend([m for m in maps if m not in ordered and m.get("kind") == "unit"])
+    ordered.extend([m for m in maps if m not in ordered])
+
+    best = None
+    for rec in ordered:
+        text = rec.get("text") or ""
+        if not text.strip():
+            continue
+        if nums and any(not numbers_match(n, text) for n in nums):
+            continue
+        if nums:
+            need = list(nums)
+        else:
+            present = [c for c in cues if numbers_match(c, text) or c.lower() in text.lower()]
+            need = present
+        if not need:
+            continue
+        try:
+            sents = split_sentences(text) or [text]
+        except Exception:
+            sents = [text]
+        window = None
+        for i in range(len(sents)):
+            for j in range(i, len(sents)):
+                chunk = " ".join(sents[i:j + 1]).strip()
+                if all(numbers_match(tok, chunk) or tok.lower() in chunk.lower() for tok in need):
+                    if window is None or len(chunk) < len(window):
+                        window = chunk
+        if not window:
+            continue
+        found = find_span(text, window)
+        if not found:
+            continue
+        start, end = found
+        cand = {
+            "span": text[start:end],
+            "start": start,
+            "end": end,
+            "filename": rec.get("filename"),
+            "page": rec.get("page"),
+            "para_id": rec.get("para_id"),
+            "unit_id": rec.get("unit_id"),
+            "locator": rec.get("locator"),
+            "container_kind": rec.get("kind"),
+            "container_text": text,
+        }
+        if best is None or (end - start) < (best["end"] - best["start"]):
+            best = cand
+            if rec.get("kind") == "unit":
+                return best
+    return best
 
 
 def bind_one(assertion: dict[str, Any], maps: list[dict[str, Any]]) -> dict[str, Any]:
@@ -216,6 +315,11 @@ def bind_one(assertion: dict[str, Any], maps: list[dict[str, Any]]) -> dict[str,
         if located:
             used_needle = needle
             break
+
+    if not located:
+        located = covering_window(maps, out, prefer_unit=prefer)
+        if located:
+            used_needle = "covering_window"
 
     if not located:
         ev["span"] = ev.get("span") or ""

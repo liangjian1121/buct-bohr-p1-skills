@@ -27,7 +27,8 @@
 | `units` | 从原文切出的段落/句子单元，含 `unit_id`、`page`、`para_id`、`text`、`locator`。 |
 | `assertions` | 原子断言列表，见下一节。 |
 | `quality_report` | 过宽、证据不足、关系类型、主体混淆、来源缺失等检查结果。 |
-| `exports` | 导出文件登记，如 `assertions.json`、`assertions.md`、`assertions.ttl`。Turtle 仅作为运行时 UTF-8 文本写到 `/app/output`，不作为 Skill 资源中的 `.xml`。 |
+| `exports` | 导出文件登记，如 `assertions.json`、`assertions.records.json`、`provenance_chain.json`、`assertions.md`、`assertions.ttl`。Turtle 仅作为运行时 UTF-8 文本写到 `/app/output`，不作为 Skill 资源中的 `.xml`。 |
+| `provenance_chain` | 断言到证据位置再到论文标题/作者/年份/标识符的追溯链。 |
 
 ## 单条断言
 
@@ -56,3 +57,8 @@
 - `success`：材料可读，断言已拆分且关键条目都有可回原文的直接证据，质量检查无阻断性问题。
 - `partial`：完成了部分拆分或绑定，但存在无法判断、证据不足、扫描件无文本层、跨图证据等限制。
 - `failed`：无法读取材料、输入缺失，或无法诚实产出任何可核验断言。
+
+
+## 追溯记录
+
+`assertions.records.json` 中每条记录应包含：`assertion_id`、`text`、主体/关系/客体、`conditions`、`scope`、`evidence_span`、`evidence_location`（filename、page、para_id、unit_id、start、end、locator）、来源标题/作者/年份/版本/identifiers，以及 `quality_flags` 与本地标识符。缺失字段留空，不编造 DOI 或页码。

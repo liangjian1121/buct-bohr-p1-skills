@@ -20,7 +20,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 _COMMON_IMPORT_ERROR = None
 try:
-    from common import load_json, normalize_space, write_json  # noqa: E402
+    from common import load_json, normalize_space, split_sentences, write_json  # noqa: E402
 except Exception as _imp_exc:  # noqa: BLE001
     _COMMON_IMPORT_ERROR = _imp_exc
 
@@ -29,15 +29,6 @@ SECTION_RE = re.compile(
     r"^(abstract|introduction|methods?|materials and methods|results?|discussion|conclusion|references|acknowledgements?)\b",
     re.I,
 )
-SENT_SPLIT_RE = re.compile(
-    r"(?<=[。！？；])|(?<=[.!?;])\s+(?=[A-Z\"“‘(\[]|且|但|在|该|本|其|图|表)"
-)
-ABBREV_RE = re.compile(
-    r"(?:\b(?:Fig|Figs|Tab|Tabs|Eq|Ref|Dr|Prof|vs|et al|No|Vol|pp|i\.e|e\.g|cf|al)\.$)|(?:\b[A-Z]\.$)",
-    re.I,
-)
-
-
 def is_heading(text: str) -> bool:
     t = (text or "").strip()
     if not t or len(t) > 120:
@@ -49,36 +40,6 @@ def is_heading(text: str) -> bool:
     if re.match(r"^\d+(\.\d+)*\s+\S", t) and len(t) < 80:
         return True
     return bool(t.isupper() and len(t.split()) <= 8)
-
-
-def split_sentences(text: str) -> list[str]:
-    text = normalize_space(text)
-    if not text:
-        return []
-    parts: list[str] = []
-    buf = []
-    tokens = re.split(r"(?<=[。！？；.!?])\s+", text)
-    # The split above may already be good; still guard abbreviations.
-    for i, tok in enumerate(tokens):
-        if not tok:
-            continue
-        if buf and ABBREV_RE.search(buf[-1]):
-            buf[-1] = buf[-1] + " " + tok
-            continue
-        # Decimal or abbreviation ends like "Fig." handled if token itself ends with abbrev and next is lowercase? 
-        if tok.endswith(".") and ABBREV_RE.search(tok) and i < len(tokens) - 1:
-            buf.append(tok)
-            continue
-        if buf and ABBREV_RE.search(buf[-1] if False else ""):
-            pass
-        buf.append(tok)
-        joined = " ".join(buf).strip()
-        if joined.endswith((".", "!", "?", "。", "！", "？", "；", ";")) and not ABBREV_RE.search(joined):
-            parts.append(joined)
-            buf = []
-    if buf:
-        parts.append(" ".join(buf).strip())
-    return [p for p in parts if p]
 
 
 def locator(page: int | None, para_id: str, unit_id: str) -> str:
@@ -186,9 +147,8 @@ def finalize_paragraph(rec: dict[str, Any], units: list[dict[str, Any]], uid_sta
     # Always keep the paragraph as a parent unit.
     units.append(make_unit(parent_id, rec, text, "paragraph", parent=None))
     added += 1
-    if len(sentences) == 1 and sentences[0] == text:
-        rec["_added"] = added
-        return added
+    # Always emit sentence units, including single-sentence paragraphs, so they
+    # are not dropped when other paragraphs in the document were split.
     for i, sent in enumerate(sentences, start=1):
         sid = f"U{uid_start + added:03d}"
         units.append(make_unit(sid, rec, sent, "sentence", parent=parent_id, index=i))

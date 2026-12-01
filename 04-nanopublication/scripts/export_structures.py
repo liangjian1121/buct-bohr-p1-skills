@@ -37,6 +37,62 @@ def md_escape(text: str) -> str:
     return (text or "").replace("\n", " ").strip()
 
 
+def source_identifiers(source: dict[str, Any]) -> dict[str, str]:
+    ids = dict(source.get("identifiers") or {})
+    out = {}
+    for key in ("doi", "pmid", "pmcid", "arxiv", "url", "issn"):
+        val = ids.get(key) or (source.get(key) if key == "doi" else "")
+        if val:
+            out[key] = str(val)
+    return out
+
+
+def assertion_identifiers(assertion: dict[str, Any], source: dict[str, Any], case_id: str) -> dict[str, str]:
+    out = {"local": f"local:{case_id or 'unknown'}/{assertion.get('id') or 'A'}"}
+    out.update(source_identifiers(source))
+    existing = assertion.get("identifiers") or {}
+    if isinstance(existing, dict):
+        for key, val in existing.items():
+            if val and key not in out:
+                out[key] = val
+    return out
+
+
+def evidence_location(ev: dict[str, Any]) -> dict[str, Any]:
+    loc = ev.get("location") if isinstance(ev.get("location"), dict) else {}
+    return {
+        "filename": loc.get("filename") or ev.get("file") or ev.get("source_file") or ev.get("filename") or "",
+        "page": loc.get("page") if loc.get("page") is not None else ev.get("page"),
+        "para_id": loc.get("para_id") or ev.get("para_id") or ev.get("paragraph_id") or "",
+        "unit_id": loc.get("unit_id") or ev.get("unit_id") or "",
+        "start": loc.get("start") if loc.get("start") is not None else ev.get("start"),
+        "end": loc.get("end") if loc.get("end") is not None else ev.get("end"),
+        "locator": loc.get("locator") or ev.get("locator") or "",
+    }
+
+
+def provenance_entry(assertion: dict[str, Any], source: dict[str, Any], case_id: str) -> dict[str, Any]:
+    ev = assertion.get("evidence") or {}
+    return {
+        "assertion_id": assertion.get("id") or assertion.get("assertion_id"),
+        "assertion_text": assertion.get("text") or "",
+        "evidence_span": ev.get("span") or ev.get("text") or "",
+        "evidence_kind": ev.get("kind") or "",
+        "evidence_sufficiency": ev.get("sufficiency") or "",
+        "evidence_location": evidence_location(ev),
+        "source": {
+            "title": source.get("title") or "",
+            "authors": source.get("authors") or [],
+            "year": source.get("year") or source.get("date") or "",
+            "version": source.get("version") or "",
+            "journal": source.get("journal") or "",
+            "identifiers": source_identifiers(source),
+        },
+        "identifiers": assertion_identifiers(assertion, source, case_id),
+    }
+
+
+
 def write_markdown(path: Path, case_id: str, source: dict[str, Any], assertions: list[dict[str, Any]], report: dict[str, Any]) -> None:
     lines = [
         "# Nanopublication-style assertion export",
@@ -78,6 +134,7 @@ def write_markdown(path: Path, case_id: str, source: dict[str, Any], assertions:
             f"- evidence.kind / sufficiency: {ev.get('kind') or ''} / {ev.get('sufficiency') or ''}",
             f"- location: {loc.get('locator') or ''} (file={loc.get('filename') or ''} page={loc.get('page')} unit={loc.get('unit_id') or ''} offset={loc.get('start')}-{loc.get('end')})",
             f"- confidence: {(a.get('confidence') or {}).get('level', '')} — {md_escape((a.get('confidence') or {}).get('rationale') or '')}",
+            f"- identifiers: {(a.get('identifiers') or {})}",
             f"- quality_flags: {flag_txt}",
             "",
         ])
@@ -179,8 +236,23 @@ def write_ttl(path: Path, case_id: str, source: dict[str, Any], assertions: list
             a_parts.append(lit("local:locator", str(loc["locator"])))
         if loc.get("filename"):
             a_parts.append(lit("local:evidenceFile", str(loc["filename"])))
+        if loc.get("unit_id"):
+            a_parts.append(lit("local:unitId", str(loc["unit_id"])))
+        if loc.get("start") is not None:
+            a_parts.append(f'    local:charStart "{int(loc["start"])}"^^xsd:integer ;')
+        if loc.get("end") is not None:
+            a_parts.append(f'    local:charEnd "{int(loc["end"])}"^^xsd:integer ;')
         if loc.get("page") is not None:
-            a_parts.append(f'    local:page "{int(loc["page"])}"^^xsd:integer ;')
+            try:
+                a_parts.append(f'    local:page "{int(loc["page"])}"^^xsd:integer ;')
+            except (TypeError, ValueError):
+                a_parts.append(lit("local:page", str(loc["page"])))
+        ids = a.get("identifiers") or {}
+        if isinstance(ids, dict):
+            if ids.get("local"):
+                a_parts.append(lit("dct:identifier", str(ids["local"])))
+            if ids.get("doi"):
+                a_parts.append(lit("local:doi", str(ids["doi"])))
         if (a.get("confidence") or {}).get("level"):
             a_parts.append(lit("local:confidence", str(a["confidence"]["level"])))
         for f in a.get("quality_flags") or []:
@@ -221,41 +293,61 @@ def main() -> int:
     write_json(output_dir / "units.json", units_payload)
     write_markdown(output_dir / "assertions.md", case_id, source, assertions, report)
     write_ttl(output_dir / "assertions.ttl", case_id, source, assertions)
+    annotated = []
     records = []
+    chain = []
     for a in assertions:
-        ev = a.get("evidence") or {}
-        conf = a.get("confidence") or {}
+        item = dict(a) if isinstance(a, dict) else {"text": str(a)}
+        ev = item.get("evidence") or {}
+        conf = item.get("confidence") or {}
+        ids = assertion_identifiers(item, source, case_id)
+        item["identifiers"] = ids
+        loc = evidence_location(ev)
+        annotated.append(item)
         records.append({
-            "assertion_id": a.get("id") or a.get("assertion_id"),
-            "text": a.get("text") or "",
-            "subject": a.get("subject") or "",
-            "relation": a.get("relation") or "",
-            "object": a.get("object") or "",
-            "conditions": a.get("conditions") or a.get("condition") or [],
-            "scope": a.get("scope") or "",
+            "assertion_id": item.get("id") or item.get("assertion_id"),
+            "text": item.get("text") or "",
+            "subject": item.get("subject") or "",
+            "relation": item.get("relation") or "",
+            "object": item.get("object") or "",
+            "polarity": item.get("polarity") or "",
+            "conditions": item.get("conditions") or item.get("condition") or [],
+            "scope": item.get("scope") or "",
             "evidence_span": ev.get("span") or ev.get("text") or "",
-            "evidence_location": {
-                "file": ev.get("file") or ev.get("source_file"),
-                "page": ev.get("page"),
-                "paragraph_id": ev.get("paragraph_id") or ev.get("para_id") or ev.get("unit_id"),
-                "bbox": ev.get("bbox"),
-            },
+            "evidence_kind": ev.get("kind") or "",
+            "evidence_sufficiency": ev.get("sufficiency") or "",
+            "evidence_location": loc,
             "source": {
                 "title": source.get("title") or "",
                 "authors": source.get("authors") or [],
-                "year": source.get("year") or source.get("date"),
-                "doi": source.get("doi") or "",
+                "year": source.get("year") or source.get("date") or "",
                 "version": source.get("version") or "",
+                "journal": source.get("journal") or "",
+                "identifiers": source_identifiers(source),
+                "doi": source_identifiers(source).get("doi", ""),
             },
             "confidence_level": conf.get("level") or "",
             "confidence_rationale": conf.get("rationale") or "",
-            "flags": a.get("flags") or [],
+            "quality_flags": item.get("quality_flags") or item.get("flags") or [],
+            "identifiers": ids,
         })
+        chain.append(provenance_entry(item, source, case_id))
+    assertions = annotated
+    assertions_payload = dict(assertions_payload) if isinstance(assertions_payload, dict) else {"assertions": assertions}
+    assertions_payload["assertions"] = assertions
+    write_json(output_dir / "assertions.json", assertions_payload)
     write_json(output_dir / "assertions.records.json", {
         "case_id": case_id,
-        "note": "One machine-readable record per assertion. This is not an official answer key.",
+        "note": "One machine-readable record per assertion, including evidence location and source identifiers. This is not an official answer key.",
         "records": records,
     })
+    write_json(output_dir / "provenance_chain.json", {
+        "case_id": case_id,
+        "note": "Assertion-to-evidence-to-source chain for tracing a claim back to the original paper. Not an official answer key.",
+        "links": chain,
+    })
+    write_markdown(output_dir / "assertions.md", case_id, source, assertions, report)
+    write_ttl(output_dir / "assertions.ttl", case_id, source, assertions)
 
     sources = []
     for f in source.get("source_files") or []:
@@ -342,12 +434,15 @@ def main() -> int:
         "quality_report": report,
         "exports": {
             "assertions.json": "assertions.json",
+            "assertions.records.json": "assertions.records.json",
             "assertions.md": "assertions.md",
             "assertions.ttl": "assertions.ttl",
+            "provenance_chain.json": "provenance_chain.json",
             "source_metadata.json": "source_metadata.json",
             "quality_report.json": "quality_report.json",
             "units.json": "units.json",
         },
+        "provenance_chain": chain,
         "counts": {
             "units": len(units),
             "assertions": len(assertions),
@@ -373,6 +468,8 @@ def main() -> int:
             "assertion_count": len(assertions),
             "evidence_bound": bound,
             "readable_source": readable,
+            "source_complete": bool(source.get("complete")),
+            "quality_flag_pairs": len(flagged),
             "official_score": None,
             "note": "This is a local export summary, not an official evaluation score.",
         },
